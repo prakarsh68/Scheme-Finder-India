@@ -1,0 +1,29 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Generated at runtime (rebuilt from data/schemes.csv and data/pdfs/)
+*.sqlite
+*.sqlite3
+*.db
+data/index/
+reports/
+
+# Official PDFs are not committed until reuse permission is confirmed
+# (spec section 11). Remove these two lines if you decide otherwise.
+data/pdfs/*
+!data/pdfs/.gitkeep
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
