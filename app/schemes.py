@@ -466,6 +466,13 @@ def validate_file(path: str | Path, today: date | None = None) -> tuple[list[Sch
     except UnicodeDecodeError:
         return [], [Issue(0, "", "", "the file is not UTF-8 text. In Excel use "
                                      "'Save As' > 'CSV UTF-8 (Comma delimited)'.")]
+    return validate_text(text, today)
+
+
+def validate_text(text: str, today: date | None = None) -> tuple[list[Scheme], list[Issue]]:
+    """Like validate_file, for CSV text that is not saved yet."""
+    today = today or date.today()
+    text = text.removeprefix("\ufeff")
 
     reader = csv.DictReader(text.splitlines(keepends=True))
     issues = _check_header(reader.fieldnames)

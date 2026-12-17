@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.schemes import STATES, SchemeDataError
+from app.schemes import COLUMNS, STATES, SchemeDataError
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE = ROOT / "tests" / "sample_schemes.csv"
@@ -135,7 +135,9 @@ def test_upcoming(tmp_path):
 
 
 def test_real_mode_with_empty_dataset(tmp_path):
-    c = TestClient(create_app(mode="real", today=lambda: TODAY))
+    empty = tmp_path / "empty.csv"
+    empty.write_text(",".join(COLUMNS) + "\n", encoding="utf-8")
+    c = TestClient(create_app(mode="real", csv_path=empty, today=lambda: TODAY))
     data = c.get("/api/states").json()
     assert data["mode"] == "real"
     assert all(s["scheme_count"] == 0 for s in data["states"])

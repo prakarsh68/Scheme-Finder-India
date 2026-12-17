@@ -75,8 +75,31 @@ invalid, the app refuses to load the file rather than loading part of it.
 
 Run the tests with `pytest`.
 
+## Adding a scheme
+
+1. Download the official guidelines PDF by hand from the official site and save
+   it in `data/pdfs/`, named with the scheme's id, e.g. `central-csss.pdf`.
+   (PDFs are not committed to git until reuse permission is confirmed.)
+2. Make a draft row (needs `GEMINI_API_KEY` in `.env`):
+
+   ```
+   python -m tools.draft_row data/pdfs/central-csss.pdf
+   ```
+
+   Gemini proposes each column with the page and the exact words it came from.
+   The tool blanks any value whose words are not on that page, whose number or
+   date is not in those words, or that breaks the column rules. Values the PDF
+   does not state stay blank. Add `--dry-run` to see the draft without saving.
+   Scanned PDFs are refused. If income limits differ by category, make one row
+   per category with the same `group`.
+3. Open the PDF and check every value in the new row of `data/schemes.csv`.
+   Fill in what the PDF states but the draft missed; leave unknowns blank; use
+   `any` only where the PDF clearly says there is no limit.
+4. Fill in `last_checked` (YYYY-MM-DD) and `checked_by` (your initials), then
+   change `status` from `draft` to `verified`. Only a person does this step.
+5. Run `python -m app.schemes data/schemes.csv`, then restart the app.
+
 ## Status
 
-Phases 0 (setup), 1 (data format and checks), 2 (map and scheme list) and 3
-(personal matching) done. Running the app, adding a
+Phases 0 to 3 done; phase 4 (draft tool) built and waiting for real PDFs. Running the app, adding a
 scheme and adding a state will be documented here as later phases are built.

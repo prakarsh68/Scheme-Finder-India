@@ -50,10 +50,14 @@ def issues_for(tmp_path, *rows):
 
 # ------------------------------------------------------------- real files
 
-def test_dataset_is_header_only():
+def test_dataset_is_valid_and_drafts_do_not_load():
     lines = DATASET.read_text(encoding="utf-8-sig").splitlines()
-    assert lines == [",".join(COLUMNS)]
-    assert load_schemes(DATASET, today=TODAY) == []
+    assert lines[0] == ",".join(COLUMNS)
+    schemes, issues = validate_file(DATASET)
+    assert issues == []
+    loaded = load_schemes(DATASET)
+    assert all(s.status in ("verified", "closed") for s in loaded)
+    assert {s.id for s in loaded} == {s.id for s in schemes if s.status != "draft"}
 
 
 def test_sample_file_is_valid_and_has_12_sample_rows():
