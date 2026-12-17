@@ -18,7 +18,8 @@ const GENDERS = { female: "Female", male: "Male", transgender: "Transgender" };
 const UNKNOWN = "Not stated. Check the official page.";
 
 const $ = (id) => document.getElementById(id);
-const state = { code: "", data: null, statesByCode: {}, map: null };
+// Details typed into the form live only in this page: never saved or put in the URL.
+const state = { code: "", data: null, statesByCode: {}, map: null, matching: false, results: null, matchSeq: 0 };
 
 // ---------------------------------------------------------------- helpers
 
@@ -123,7 +124,8 @@ async function selectState(code) {
   note.hidden = data.state_schemes_added;
   note.textContent = `State schemes not added yet for ${data.state_name}. Showing central schemes only.`;
   $("filters").hidden = false;
-  renderList();
+  if (state.matching) runMatch();
+  else renderList();
 }
 
 // ---------------------------------------------------------------- list
@@ -135,20 +137,25 @@ function currentFilters() {
   };
 }
 
+// Schemes whose education rule is unknown stay in the list, since they may apply.
+function passesFilters(s) {
+  const { level, edu } = currentFilters();
+  return (level === "all" || s.level === level) &&
+    (!edu || s.education === "any" || s.education === null || s.education.includes(edu));
+}
+
 function renderList() {
+  if (state.results) return renderResults();
+  $("scheme-list").hidden = false;
+  $("match-results").hidden = true;
+  $("match-note").hidden = true;
+
   const list = $("scheme-list");
   const empty = $("schemes-empty");
   const all = state.data.schemes;
-  const { level, edu } = currentFilters();
+  const shown = all.filter(passesFilters);
 
-  // Schemes whose education rule is unknown stay in the list, since they may apply.
-  const shown = all.filter(
-    (s) =>
-      (level === "all" || s.level === level) &&
-      (!edu || s.education === "any" || s.education === null || s.education.includes(edu)),
-  );
-
-  list.replaceChildren(...shown.map(schemeCard));
+  list.replaceChildren(...shown.map((s) => schemeCard(s)));
   $("schemes-count").textContent = all.length ? `Showing ${shown.length} of ${all.length} schemes` : "";
   empty.hidden = shown.length > 0;
   empty.textContent = all.length
@@ -156,21 +163,164 @@ function renderList() {
     : "No checked schemes have been added for this state yet.";
 }
 
-function schemeCard(s) {
+const OUTCOME_MARK = { pass: "✓", fail: "✗", unknown: "?" };
+const OUTCOME_WORD = { pass: "Meets this rule: ", fail: "Does not meet this rule: ", unknown: "Not known yet: " };
+
+function reasonsList(reasons) {
+  return el("ul", { class: "reasons" }, ...reasons.map((r) =>
+    el("li", { class: `reason ${r.outcome}`, dataset: { rule: r.rule } },
+      el("span", { class: "mark", "aria-hidden": "true" }, OUTCOME_MARK[r.outcome]),
+      el("span", { class: "sr-only" }, OUTCOME_WORD[r.outcome]),
+      r.text)));
+}
+
+function resultExtras(s) {
+  if (s.result === "likely_match") {
+    const specific = s.reasons.filter((r) => r.outcome === "pass" && !r.is_any);
+    return [
+      specific.length ? reasonsList(specific)
+        : el("p", { class: "muted small" }, "This scheme sets no limits on the details checked."),
+      s.other_rules ? el("p", { class: "also-check" }, el("strong", {}, "Also check: "), s.other_rules) : null,
+    ];
+  }
+  const want = s.result === "need_details" ? "unknown" : "fail";
+  return [reasonsList(s.reasons.filter((r) => r.outcome === want))];
+}
+
+const GROUPS = [
+  ["likely_match", "Likely matches"],
+  ["need_details", "Need more details"],
+  ["not_match", "Not a match"],
+];
+
+function renderResults() {
+  const r = state.results;
+  $("scheme-list").hidden = true;
+  $("match-results").hidden = false;
+  $("match-note").hidden = false;
+  $("schemes-empty").hidden = true;
+
+  const total = GROUPS.reduce((n, [key]) => n + r.groups[key].length, 0);
+  const sections = [];
+  const counts = [];
+  for (const [key, title] of GROUPS) {
+    const items = r.groups[key].filter(passesFilters);
+    counts.push(`${items.length} ${title.toLowerCase()}`);
+    const body = items.length
+      ? el("ul", { class: "scheme-list" }, ...items.map((s) => schemeCard(s, resultExtras(s))))
+      : el("p", { class: "muted" }, "None.");
+    const heading = `${title} (${items.length})`;
+    sections.push(key === "not_match"
+      ? el("details", { class: `result-group ${key}`, dataset: { group: key } },
+          el("summary", {}, heading), body)
+      : el("section", { class: `result-group ${key}`, dataset: { group: key } },
+          el("h3", {}, heading), body));
+  }
+  $("match-results").replaceChildren(...sections);
+  $("schemes-count").textContent = total ? counts.join(", ") : "No checked schemes have been added for this state yet.";
+}
+
+function schemeCard(s, extras = []) {
   const levelLabel = s.level === "central" ? "Central" : state.data.state_name;
   const status = el("span", { class: `availability ${s.availability}` }, availabilityText(s));
-  const button = el(
-    "button",
-    { type: "button", class: "scheme-card", dataset: { id: s.id } },
-    el("span", { class: "card-top" },
-      el("span", { class: "card-name" }, s.name),
+  const card = el(
+    "div",
+    { class: "scheme-card", dataset: { id: s.id } },
+    el("div", { class: "card-top" },
+      el("button", { type: "button", class: "card-name" }, s.name),
       el("span", { class: `badge ${s.level}` }, levelLabel)),
-    el("span", { class: "card-summary" }, s.summary),
-    el("span", { class: "card-meta" }, status,
+    el("p", { class: "card-summary" }, s.summary),
+    el("p", { class: "card-meta" }, status,
       s.out_of_date ? el("span", { class: "stale" }, "May be out of date") : null),
+    ...extras,
   );
-  button.addEventListener("click", () => openDetail(s.id));
-  return el("li", {}, button);
+  card.addEventListener("click", () => openDetail(s.id)); // the name button handles the keyboard
+  return el("li", {}, card);
+}
+
+// ---------------------------------------------------------------- details form
+
+function showDetailsError(text) {
+  const box = $("details-error");
+  box.textContent = text;
+  box.hidden = !text;
+}
+
+function readDetails() {
+  const f = $("details-form").elements;
+  const d = {};
+  for (const k of ["education", "category", "gender"]) if (f[k].value) d[k] = f[k].value;
+  for (const k of ["disability", "minority"]) if (f[k].value) d[k] = f[k].value === "yes";
+
+  const income = f.income.value.replace(/[\s,₹]/g, "");
+  if (income) {
+    if (!/^\d+$/.test(income)) return { error: "Family income: use digits only, for example 200000." };
+    d.income = Number(income);
+  }
+  const age = f.age.value.trim();
+  if (age) {
+    if (!/^\d+$/.test(age) || Number(age) > 100) return { error: "Age: use whole years, from 0 to 100." };
+    d.age = Number(age);
+  }
+  const marks = f.marks.value.trim().replace(/%$/, "");
+  if (marks) {
+    if (!/^\d+(\.\d+)?$/.test(marks) || Number(marks) > 100) return { error: "Marks: use a percentage from 0 to 100." };
+    d.marks = Number(marks);
+  }
+  return { details: d };
+}
+
+async function runMatch() {
+  if (!state.code) return showDetailsError("Choose your home state first.");
+  const { details, error } = readDetails();
+  if (error) return showDetailsError(error);
+  showDetailsError("");
+
+  const seq = ++state.matchSeq;
+  const res = await fetch("/api/match", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ state: state.code, details }),
+  });
+  if (seq !== state.matchSeq || !state.matching) return; // a newer request, or details cleared
+  if (!res.ok) return showDetailsError("Some details could not be used. Please check them.");
+  state.results = await res.json();
+  renderResults();
+}
+
+let matchTimer;
+function setUpDetailsForm() {
+  const f = $("details-form").elements;
+  const fill = (select, labels) => {
+    for (const [value, label] of Object.entries(labels)) select.append(el("option", { value }, label));
+  };
+  fill(f.education, EDUCATION);
+  fill(f.category, CATEGORIES);
+  fill(f.gender, GENDERS);
+
+  $("details-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    state.matching = true;
+    clearTimeout(matchTimer);
+    runMatch();
+  });
+  // After the first search, results follow every change.
+  const rerun = () => {
+    if (!state.matching) return;
+    clearTimeout(matchTimer);
+    matchTimer = setTimeout(runMatch, 250);
+  };
+  $("details-form").addEventListener("input", rerun);
+  $("details-form").addEventListener("change", rerun);
+  $("details-clear").addEventListener("click", () => {
+    $("details-form").reset();
+    clearTimeout(matchTimer);
+    state.matching = false;
+    state.results = null;
+    state.matchSeq++;
+    showDetailsError("");
+    if (state.data) renderList();
+  });
 }
 
 // ---------------------------------------------------------------- detail
@@ -238,6 +388,7 @@ async function start() {
   for (const [value, label] of Object.entries(EDUCATION)) {
     $("edu-filter").append(el("option", { value }, label));
   }
+  setUpDetailsForm();
   $("edu-filter").addEventListener("change", () => state.data && renderList());
   for (const r of document.querySelectorAll('input[name="level"]')) {
     r.addEventListener("change", () => state.data && renderList());

@@ -20,6 +20,7 @@
   </header>
 
   <main class="layout">
+    <div class="left-col">
     <section class="panel" id="state-panel" aria-labelledby="state-heading">
       <h2 id="state-heading">Choose your home state</h2>
       <div id="map" class="map"><!-- MAP --></div>
@@ -38,6 +39,59 @@
         </select>
       </div>
     </section>
+
+    <section class="panel" id="details-panel" aria-labelledby="details-heading">
+      <div class="panel-head">
+        <h2 id="details-heading">Your details</h2>
+        <span class="muted">all optional</span>
+      </div>
+      <form id="details-form" novalidate>
+        <div class="field">
+          <label for="d-education">Studying in</label>
+          <select id="d-education" name="education"><option value="">Not given</option></select>
+        </div>
+        <div class="field">
+          <label for="d-category">Category</label>
+          <select id="d-category" name="category"><option value="">Not given</option></select>
+        </div>
+        <div class="field">
+          <label for="d-gender">Gender</label>
+          <select id="d-gender" name="gender"><option value="">Not given</option></select>
+        </div>
+        <div class="field">
+          <label for="d-income">Family income (₹ a year)</label>
+          <input id="d-income" name="income" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 2,00,000">
+        </div>
+        <div class="field">
+          <label for="d-age">Age (years)</label>
+          <input id="d-age" name="age" type="text" inputmode="numeric" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="d-marks">Marks in last exam (%)</label>
+          <input id="d-marks" name="marks" type="text" inputmode="decimal" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="d-disability">Disability</label>
+          <select id="d-disability" name="disability">
+            <option value="">Not given</option><option value="yes">Yes</option><option value="no">No</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="d-minority">Minority community</label>
+          <select id="d-minority" name="minority">
+            <option value="">Not given</option><option value="yes">Yes</option><option value="no">No</option>
+          </select>
+        </div>
+        <p id="details-error" class="notice" role="alert" hidden></p>
+        <div class="buttons">
+          <button type="submit" class="primary">Find my schemes</button>
+          <button type="button" id="details-clear" class="secondary">Clear details</button>
+        </div>
+        <p class="muted small">Used only to sort the list on this page. Not saved, and never sent to the AI chat.
+          We never ask for your name, phone, Aadhaar or bank details.</p>
+      </form>
+    </section>
+    </div>
 
     <section class="panel" id="schemes-panel" aria-labelledby="schemes-heading">
       <div class="panel-head">
@@ -62,7 +116,10 @@
       </div>
 
       <p id="schemes-count" class="muted" aria-live="polite"></p>
+      <p id="match-note" class="muted small" hidden>"Likely match" means the details you gave fit the rules
+        we have. It is not a decision: the department decides who receives a scheme.</p>
       <ul id="scheme-list" class="scheme-list"></ul>
+      <div id="match-results" hidden></div>
       <p id="schemes-empty" class="empty">Choose a state to see its schemes.</p>
     </section>
   </main>

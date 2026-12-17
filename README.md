@@ -77,5 +77,6 @@ Run the tests with `pytest`.
 
 ## Status
 
-Phases 0 (setup), 1 (data format and checks) and 2 (map and scheme list) done. Running the app, adding a
+Phases 0 (setup), 1 (data format and checks), 2 (map and scheme list) and 3
+(personal matching) done. Running the app, adding a
 scheme and adding a state will be documented here as later phases are built.

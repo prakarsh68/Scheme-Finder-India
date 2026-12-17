@@ -11,14 +11,16 @@ import os
 import re
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Literal, Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemes import ALL, STATES, Scheme, load_schemes
+from app.matching import RESULT_ORDER, Details, availability, match
+from app.schemes import ALL, CATEGORIES, EDUCATION, GENDERS, STATES, Scheme, load_schemes
 
 ROOT = Path(__file__).resolve().parent.parent
 CSV_FILES = {
@@ -62,12 +64,23 @@ def _rule(value):
     return list(value) if isinstance(value, tuple) else value
 
 
-def _availability(s: Scheme, today: date) -> str:
-    if s.status == "closed" or (s.deadline and s.deadline < today):
-        return "closed"
-    if s.opens and s.opens > today:
-        return "upcoming"
-    return "open"
+class DetailsIn(BaseModel):
+    """Every field is optional. Unknown fields (a name, a phone number) are rejected."""
+    model_config = ConfigDict(extra="forbid")
+    education: Optional[Literal[EDUCATION]] = None  # type: ignore[valid-type]
+    category: Optional[Literal[CATEGORIES]] = None  # type: ignore[valid-type]
+    gender: Optional[Literal[GENDERS]] = None  # type: ignore[valid-type]
+    income: Optional[int] = Field(None, ge=0, le=1_000_000_000)
+    age: Optional[int] = Field(None, ge=0, le=100)
+    marks: Optional[float] = Field(None, ge=0, le=100)
+    disability: Optional[bool] = None
+    minority: Optional[bool] = None
+
+
+class MatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: str
+    details: DetailsIn = DetailsIn()
 
 
 def _iso(d: date | None) -> str | None:
@@ -86,7 +99,7 @@ def scheme_summary(s: Scheme, today: date) -> dict:
         "education": _rule(s.education),
         "opens": _iso(s.opens),
         "deadline": _iso(s.deadline),
-        "availability": _availability(s, today),
+        "availability": availability(s, today),
         "last_checked": _iso(s.last_checked),
         "out_of_date": today - s.last_checked > OUT_OF_DATE_AFTER,
     }
@@ -115,7 +128,7 @@ def scheme_detail(s: Scheme, today: date) -> dict:
 
 
 def _sort_key(s: Scheme, today: date):
-    closed = _availability(s, today) == "closed"
+    closed = availability(s, today) == "closed"
     return (closed, s.level != "central", s.deadline or date.max, s.name)
 
 
@@ -178,6 +191,30 @@ def create_app(
             "state_name": STATES[code][0],
             "state_schemes_added": any(s.level == "state" for s in mine),
             "schemes": [scheme_summary(s, t) for s in mine],
+        }
+
+    @app.post("/api/match")
+    def match_details(body: MatchIn):
+        # The details are used for this answer only: never stored or logged.
+        code = check_state(body.state)
+        t = today()
+        groups = match(for_state(code), Details(**body.details.model_dump()), t)
+        return {
+            "mode": mode,
+            "state": code,
+            "state_name": STATES[code][0],
+            "state_schemes_added": any(s.level == "state" for s in for_state(code)),
+            "groups": {
+                name: [
+                    scheme_summary(r.scheme, t) | {
+                        "result": r.result,
+                        "reasons": [x.as_dict() for x in r.reasons],
+                        "other_rules": r.scheme.other_rules,
+                    }
+                    for r in groups[name]
+                ]
+                for name in RESULT_ORDER
+            },
         }
 
     @app.get("/api/schemes/{scheme_id}")
