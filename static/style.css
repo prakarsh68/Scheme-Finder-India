@@ -6,8 +6,6 @@
   --panel: #ffffff;
   --accent: #0e5a4b;
   --accent-soft: #e3efec;
-  --map-land: #dde4e8;
-  --map-added: #a9cfc5;
   --warn-bg: #fff6e0;
   --warn-ink: #6b4a00;
   --closed: #8a1c1c;
@@ -55,23 +53,9 @@ h3 { font-size: 1rem; margin: 1.25rem 0 .35rem; }
 }
 .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 
-/* Map */
-.map svg { width: 100%; height: auto; max-height: 70vh; display: block; }
-.map path {
-  fill: var(--map-land);
-  stroke: #fff;
-  stroke-width: .8;
-  vector-effect: non-scaling-stroke;
-  cursor: pointer;
-  transition: fill .12s;
-}
-.map path.has-state-schemes { fill: var(--map-added); }
-.map path:hover { fill: #7fb3a6; }
-.map path:focus { outline: none; }
-.map path:focus-visible { stroke: #1a73e8; stroke-width: 3; }
-.map path.selected { fill: var(--accent); }
-.map-legend { font-size: .85rem; color: var(--muted); margin: .5rem 0 0; display: flex; align-items: center; gap: .4rem; }
-.swatch { width: 14px; height: 14px; border-radius: 3px; background: var(--map-added); display: inline-block; }
+/* Map: colours, hover and selected styles come from the SVG's own <style>. */
+.map svg { width: 100%; height: auto; max-height: 75vh; display: block; touch-action: manipulation; }
+.map-credit { font-size: .75rem; color: var(--muted); margin: .5rem 0 0; line-height: 1.4; }
 
 /* Form fields */
 .field { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1rem; }
@@ -146,7 +130,7 @@ a { color: var(--accent); }
   .field { flex-direction: column; align-items: stretch; gap: .35rem; }
   .field.inline { flex-direction: row; align-items: center; }
   select { min-width: 0; width: 100%; }
-  .map svg { max-height: 55vh; }
+  .map svg { max-height: 60vh; }
   .rules { grid-template-columns: 1fr; }
   .rules dd { margin-bottom: .4rem; }
 }

@@ -121,7 +121,7 @@ async function selectState(code) {
     : "Central";
   const note = $("state-note");
   note.hidden = data.state_schemes_added;
-  note.textContent = `State schemes for ${data.state_name} not added yet. Showing central schemes.`;
+  note.textContent = `State schemes not added yet for ${data.state_name}. Showing central schemes only.`;
   $("filters").hidden = false;
   renderList();
 }
@@ -248,7 +248,7 @@ async function start() {
   });
 
   await loadStates();
-  state.map = await initMap($("map"), $("map-notice"), selectState, state.statesByCode);
+  state.map = initMap($("map"), $("map-notice"), selectState, state.statesByCode);
 
   const fromHash = location.hash.slice(1).toUpperCase();
   if (state.statesByCode[fromHash]) selectState(fromHash);

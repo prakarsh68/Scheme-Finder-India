@@ -5,16 +5,19 @@ Run with:  uvicorn app.main:app --reload
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import os
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.mapdata import build_map
 from app.schemes import ALL, STATES, Scheme, load_schemes
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,13 +25,36 @@ CSV_FILES = {
     "real": ROOT / "data" / "schemes.csv",
     "sample": ROOT / "tests" / "sample_schemes.csv",
 }
-DEFAULT_MAP = ROOT / "data" / "india_states.geojson"
+STATIC = ROOT / "static"
+MAP_SVG = STATIC / "india_map.svg"
+MAP_SLOT = "<!-- MAP -->"
 OUT_OF_DATE_AFTER = timedelta(days=90)
 
-CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-    "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-)
+
+def csp(style_hashes: list[str] = ()) -> str:
+    styles = " ".join(["'self'", *style_hashes])
+    return (
+        f"default-src 'self'; script-src 'self'; style-src {styles}; img-src 'self' data:; "
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    )
+
+
+def render_page(svg_path: Path = MAP_SVG) -> tuple[str, str]:
+    """Return the page with the map SVG inline, and its Content-Security-Policy.
+
+    The SVG is inserted exactly as it is in the file. Its own <style> block is
+    allowed by hash, so no other inline style can run.
+    """
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    hashes = []
+    svg = ""
+    if svg_path.exists():
+        svg = svg_path.read_text(encoding="utf-8")
+        svg = svg[svg.index("<svg"):]  # drop any XML declaration before the root
+        for block in re.findall(r"<style[^>]*>(.*?)</style>", svg, re.S):
+            digest = hashlib.sha256(block.encode("utf-8")).digest()
+            hashes.append(f"'sha256-{base64.b64encode(digest).decode()}'")
+    return page.replace(MAP_SLOT, svg), csp(hashes)
 
 
 def _rule(value):
@@ -96,7 +122,6 @@ def _sort_key(s: Scheme, today: date):
 def create_app(
     mode: str | None = None,
     csv_path: Path | None = None,
-    map_path: Path | None = None,
     today: Callable[[], date] = date.today,
 ) -> FastAPI:
     load_dotenv(ROOT / ".env")
@@ -104,18 +129,16 @@ def create_app(
     if mode not in CSV_FILES:
         raise SystemExit(f"APP_MODE must be 'real' or 'sample', not '{mode}'.")
     csv_path = csv_path or CSV_FILES[mode]
-    map_path = map_path or Path(os.getenv("MAP_FILE") or DEFAULT_MAP)
 
     schemes = load_schemes(csv_path)  # raises SchemeDataError on any bad row
     by_id = {s.id: s for s in schemes}
-    map_cache: dict = {}
 
     app = FastAPI(title="Scheme Finder India", docs_url=None, redoc_url=None)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         response = await call_next(request)
-        response.headers["Content-Security-Policy"] = CSP
+        response.headers.setdefault("Content-Security-Policy", csp())
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
@@ -164,13 +187,13 @@ def create_app(
             raise HTTPException(404, "No published scheme has this id.")
         return scheme_detail(s, today())
 
-    @app.get("/api/map")
-    def map_shapes():
-        if "data" not in map_cache or not map_cache["data"]["available"]:
-            map_cache["data"] = build_map(map_path)  # retry until the file exists
-        return map_cache["data"]
+    @app.get("/", response_class=HTMLResponse)
+    @app.get("/index.html", response_class=HTMLResponse)
+    def page():
+        html, policy = render_page()
+        return HTMLResponse(html, headers={"Content-Security-Policy": policy})
 
-    app.mount("/", StaticFiles(directory=ROOT / "static", html=True), name="static")
+    app.mount("/", StaticFiles(directory=STATIC), name="static")
     return app
 
 

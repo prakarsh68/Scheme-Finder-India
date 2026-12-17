@@ -30,8 +30,7 @@ WITH_STATE_SCHEMES = {"MH", "KA", "WB", "GJ"}  # JH has only a draft
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(mode="sample", csv_path=SAMPLE,
-                     map_path=tmp_path / "no-map.geojson", today=lambda: TODAY)
+    app = create_app(mode="sample", csv_path=SAMPLE, today=lambda: TODAY)
     return TestClient(app)
 
 
@@ -121,7 +120,7 @@ def test_out_of_date_boundary(tmp_path, checked, stale):
     text = SAMPLE.read_text(encoding="utf-8").replace("2026-12-01,PA", f"{checked},PA")
     p = tmp_path / "s.csv"
     p.write_text(text, encoding="utf-8")
-    c = TestClient(create_app(mode="sample", csv_path=p, map_path=tmp_path / "x",
+    c = TestClient(create_app(mode="sample", csv_path=p,
                               today=lambda: TODAY))
     assert c.get("/api/schemes/sample-central-merit").json()["out_of_date"] is stale
 
@@ -130,13 +129,13 @@ def test_upcoming(tmp_path):
     text = SAMPLE.read_text(encoding="utf-8").replace("2026-10-01,2027-01-31", "2027-01-05,2027-01-31")
     p = tmp_path / "s.csv"
     p.write_text(text, encoding="utf-8")
-    c = TestClient(create_app(mode="sample", csv_path=p, map_path=tmp_path / "x",
+    c = TestClient(create_app(mode="sample", csv_path=p,
                               today=lambda: TODAY))
     assert c.get("/api/schemes/sample-central-merit").json()["availability"] == "upcoming"
 
 
 def test_real_mode_with_empty_dataset(tmp_path):
-    c = TestClient(create_app(mode="real", map_path=tmp_path / "x", today=lambda: TODAY))
+    c = TestClient(create_app(mode="real", today=lambda: TODAY))
     data = c.get("/api/states").json()
     assert data["mode"] == "real"
     assert all(s["scheme_count"] == 0 for s in data["states"])
@@ -148,18 +147,12 @@ def test_bad_csv_stops_startup(tmp_path):
     p.write_text(SAMPLE.read_text(encoding="utf-8").replace(",450000,", ',"4,50,000",'),
                  encoding="utf-8")
     with pytest.raises(SchemeDataError):
-        create_app(mode="sample", csv_path=p, map_path=tmp_path / "x")
+        create_app(mode="sample", csv_path=p)
 
 
 def test_bad_mode():
     with pytest.raises(SystemExit):
         create_app(mode="demo")
-
-
-def test_missing_map_is_reported(client):
-    data = client.get("/api/map").json()
-    assert data["available"] is False
-    assert "missing" in data["message"]
 
 
 def test_page_and_security_headers(client):

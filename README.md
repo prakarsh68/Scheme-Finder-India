@@ -32,18 +32,28 @@ uvicorn app.main:app --reload
 Then open http://127.0.0.1:8000. To try it with the invented sample schemes
 (a "Sample data" banner is shown), set `APP_MODE=sample` in `.env`.
 
-The map needs `data/india_states.geojson`: a file whose borders follow the
-official Survey of India map, in longitude/latitude (WGS84). Without it the page
-shows the state list and a notice. Shapes are matched to states by name; any
-that are not recognised, or states missing from the file, are listed on the page.
+The map is `static/india_map.svg`, put into the page as it is. Each state or
+territory has one control (a label or dot) with a `data-code`; those codes are
+the state codes used everywhere in the project (for example `MH`, `DNHDD`).
+Jammu and Kashmir and Ladakh share one shape and are chosen by their dots.
+The state list below the map does the same thing and stays in sync with it.
+
+## Map credit
+
+Map: Rajeshodayanchal at Malayalam Wikipedia, via Wikimedia Commons, CC BY-SA 3.0.
+Modified: names updated, territories merged, clickable areas added.
+Simplified map; Jammu and Kashmir and Ladakh are shown as one shape.
+
+- Source: https://commons.wikimedia.org/wiki/File:India-map-en.svg
+- Licence: https://creativecommons.org/licenses/by-sa/3.0/
 
 ## Layout
 
 ```
 app/        server (FastAPI), CSV loading, matching, RAG, Gemini client
 tools/      draft_row.py (PDF to draft row), build_index.py (search index)
-data/       schemes.csv, pdfs/, india_states.geojson
-static/     the page: index.html, app.js, map.js, style.css
+data/       schemes.csv, pdfs/
+static/     the page: index.html, app.js, map.js, style.css, india_map.svg
 tests/      unit tests and evaluation sets
 docs/       the specification
 ```

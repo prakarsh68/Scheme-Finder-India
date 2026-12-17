@@ -68,7 +68,7 @@ STATES = {
     "WB": ("West Bengal", "state"),
     "AN": ("Andaman and Nicobar Islands", "ut"),
     "CH": ("Chandigarh", "ut"),
-    "DH": ("Dadra and Nagar Haveli and Daman and Diu", "ut"),
+    "DNHDD": ("Dadra and Nagar Haveli and Daman and Diu", "ut"),
     "DL": ("Delhi", "ut"),
     "JK": ("Jammu and Kashmir", "ut"),
     "LA": ("Ladakh", "ut"),

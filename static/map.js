@@ -1,86 +1,67 @@
-// Draws the clickable map from /api/map. Works with mouse, touch and keyboard.
-// All shapes come from the checked map file; nothing is drawn by hand here.
+// Wires up the inline map SVG (static/india_map.svg, inserted by the server).
+// The SVG's shapes are never redrawn, simplified or reordered here: this file
+// only adds and removes the classes "hover" and "selected" and sets aria-pressed.
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-export async function initMap(container, notice, onSelect, statesByCode) {
-  let data;
-  try {
-    const res = await fetch("/api/map");
-    data = await res.json();
-  } catch {
-    data = { available: false, message: "The map could not be loaded. Use the list below." };
-  }
-
-  if (!data.available) {
+export function initMap(container, notice, onSelect, statesByCode) {
+  const svg = container.querySelector("svg");
+  if (!svg) {
     container.hidden = true;
-    showNotice(notice, data.message);
+    showNotice(notice, "The map file is missing, so only the state list is shown.");
     return { highlight() {} };
   }
 
+  const coded = [...svg.querySelectorAll("[data-code]")];
+  const byCode = {};
+  for (const node of coded) (byCode[node.dataset.code] ||= []).push(node);
+
+  const unknown = Object.keys(byCode).filter((c) => !statesByCode[c]);
+  const missing = Object.keys(statesByCode).filter((c) => !byCode[c]);
   const problems = [];
-  if (data.missing.length) {
-    const names = data.missing.map((c) => statesByCode[c]?.name || c);
-    problems.push(`Not on the map: ${names.join(", ")}. Use the list below for these.`);
+  if (missing.length) {
+    problems.push(`Not on the map: ${missing.map((c) => statesByCode[c].name).join(", ")}. Use the list below.`);
   }
-  if (data.unmatched.length) {
-    problems.push(`Shapes in the map file that were not recognised: ${data.unmatched.join(", ")}.`);
-  }
+  if (unknown.length) problems.push(`Unknown codes in the map file: ${unknown.join(", ")}.`);
   if (problems.length) showNotice(notice, problems.join(" "));
 
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", data.viewBox);
-  svg.setAttribute("role", "group");
-  svg.setAttribute("aria-label", "Map of India. Select a state or territory.");
+  const codeOf = (target) => {
+    const node = target instanceof Element ? target.closest("[data-code]") : null;
+    return node && svg.contains(node) && statesByCode[node.dataset.code] ? node.dataset.code : null;
+  };
 
-  const paths = {};
-  for (const shape of data.shapes) {
-    const state = statesByCode[shape.code];
-    const p = document.createElementNS(SVG_NS, "path");
-    p.setAttribute("d", shape.d);
-    p.setAttribute("tabindex", "0");
-    p.setAttribute("role", "button");
-    p.setAttribute("aria-pressed", "false");
-    p.setAttribute("aria-label", shape.name);
-    p.dataset.code = shape.code;
-    if (state?.state_schemes_added) p.classList.add("has-state-schemes");
-
-    const title = document.createElementNS(SVG_NS, "title");
-    title.textContent = shape.name;
-    p.appendChild(title);
-
-    p.addEventListener("click", () => onSelect(shape.code));
-    p.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        onSelect(shape.code);
-      }
-    });
-    svg.appendChild(p);
-    paths[shape.code] = p;
+  let hovered = null;
+  function setHover(code) {
+    if (code === hovered) return;
+    for (const node of byCode[hovered] || []) node.classList.remove("hover");
+    for (const node of byCode[code] || []) node.classList.add("hover");
+    hovered = code;
   }
 
-  container.replaceChildren(svg);
-  const legend = document.createElement("p");
-  legend.className = "map-legend";
-  const swatch = document.createElement("span");
-  swatch.className = "swatch";
-  legend.append(swatch, " State schemes added");
-  container.appendChild(legend);
+  // One listener per coded element, not one on the whole SVG: phone browsers
+  // send a tap to the nearest element with its own click listener, so a
+  // single listener on <svg> would make taps land on the map with no state.
+  for (const node of coded) {
+    if (!statesByCode[node.dataset.code]) continue;
+    node.addEventListener("click", () => onSelect(node.dataset.code));
+  }
+  svg.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const control = e.target instanceof Element ? e.target.closest(".control[data-code]") : null;
+    if (!control) return;
+    e.preventDefault(); // stop Space from scrolling the page
+    onSelect(control.dataset.code);
+  });
+  // Hover only for a real mouse: touch screens send a fake mouseover after a
+  // tap, which would leave a state looking hovered.
+  svg.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "mouse") setHover(codeOf(e.target));
+  });
+  svg.addEventListener("pointerleave", () => setHover(null));
 
   return {
     highlight(code) {
-      for (const [c, p] of Object.entries(paths)) {
-        const on = c === code;
-        p.classList.toggle("selected", on);
-        p.setAttribute("aria-pressed", String(on));
-      }
-      const p = paths[code];
-      if (p) {
-        // Draw the selected shape last so its outline is not hidden.
-        const hadFocus = document.activeElement === p;
-        svg.appendChild(p);
-        if (hadFocus) p.focus();
+      for (const node of coded) node.classList.toggle("selected", node.dataset.code === code);
+      for (const control of svg.querySelectorAll(".control[data-code]")) {
+        control.setAttribute("aria-pressed", String(control.dataset.code === code));
       }
     },
   };
