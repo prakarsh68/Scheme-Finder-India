@@ -1,0 +1,52 @@
+# Synonyms for the chat's keyword search (used when the AI answer is unavailable).
+#
+# Each line: everyday words = words the official documents use, separated by commas.
+# Both sides may be short phrases. Lines starting with # are ignored.
+# These only help find passages; they never change what a passage says.
+# Restart the app after editing.
+
+papers = documents, certificates, certificate
+paperwork = documents, certificates
+proof = certificate, certificates, documents
+salary = income
+earnings = income
+wages = income
+parents income = family income, parental income
+parents = parent, parental, family
+limit = not more than, upto, up to, ceiling, maximum
+maximum = not more than, upto, up to, ceiling
+money = amount, rs
+how much = amount, rs, per annum, rate
+per year = per annum, p a, annum
+get paid = amount, per annum
+stipend = amount, scholarship amount
+fees = fee, tuition
+last date = deadline, closing date, last date
+deadline = last date, closing date
+when apply = last date, apply online, application
+how to apply = apply online, application, procedure for applying, national scholarship portal
+apply = application, apply online
+who can apply = eligibility, eligible
+eligible = eligibility, eligible
+qualify = eligibility, eligible
+marks = marks, percentage, percentile
+score = marks, percentage, percentile
+grade = class, marks
+girls = girl, girl child, female
+girl = girl child, female
+disabled = disability, specially abled, divyang
+handicapped = disability, specially abled
+orphan = orphan, orphans, death certificate
+caste = category, sc, st, obc
+reservation = reserved, reservation, category
+renew = renewal, renewed, continuation
+renewal = renewal, renewed
+continue = renewal, renewed, continuation
+bank = bank account, account, dbt
+college = institution, institute, college
+school = school, schools
+exam = examination, test
+test = examination, test, mat, sat
+age limit = age
+total seats = number of scholarships
+how many = number of scholarships

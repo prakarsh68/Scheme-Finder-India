@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.matching import RESULT_ORDER, Details, availability, match
+from app.rag import Chat, ChatError
 from app.schemes import ALL, CATEGORIES, EDUCATION, GENDERS, STATES, Scheme, load_schemes
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -83,6 +84,15 @@ class MatchIn(BaseModel):
     details: DetailsIn = DetailsIn()
 
 
+class ChatIn(BaseModel):
+    """Only the state, an optional scheme and the question. The details form is
+    never accepted here, so it cannot reach Gemini."""
+    model_config = ConfigDict(extra="forbid")
+    state: str
+    scheme_id: Optional[str] = Field(None, max_length=100)
+    question: str = Field(min_length=1, max_length=500)
+
+
 def _iso(d: date | None) -> str | None:
     return d.isoformat() if d else None
 
@@ -136,6 +146,7 @@ def create_app(
     mode: str | None = None,
     csv_path: Path | None = None,
     today: Callable[[], date] = date.today,
+    chat: Chat | None = None,
 ) -> FastAPI:
     load_dotenv(ROOT / ".env")
     mode = mode or os.getenv("APP_MODE", "real")
@@ -145,6 +156,7 @@ def create_app(
 
     schemes = load_schemes(csv_path)  # raises SchemeDataError on any bad row
     by_id = {s.id: s for s in schemes}
+    chat = chat or Chat()  # Gemini and the index are opened on the first question
 
     app = FastAPI(title="Scheme Finder India", docs_url=None, redoc_url=None)
 
@@ -178,7 +190,7 @@ def create_app(
                 "state_count": n_state,
                 "state_schemes_added": n_state > 0,
             })
-        return {"mode": mode, "states": rows}
+        return {"mode": mode, "chat_mode": chat.mode, "states": rows}
 
     @app.get("/api/schemes")
     def schemes_for_state(state: str):
@@ -216,6 +228,22 @@ def create_app(
                 for name in RESULT_ORDER
             },
         }
+
+    @app.post("/api/chat")
+    def ask(body: ChatIn):
+        # The question is used for this answer only: never stored or logged.
+        code = check_state(body.state)
+        question = body.question.strip()
+        if not question:
+            raise HTTPException(400, "Type a question first.")
+        verified = [s for s in for_state(code) if s.status == "verified"]
+        if body.scheme_id and body.scheme_id not in {s.id for s in verified}:
+            raise HTTPException(404, "That scheme can't be asked about for this state.")
+        try:
+            result = chat.ask(question, verified, body.scheme_id)
+        except ChatError as e:
+            raise HTTPException(e.status, e.message) from None
+        return {"state": code} | result
 
     @app.get("/api/schemes/{scheme_id}")
     def scheme(scheme_id: str):

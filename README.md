@@ -97,9 +97,41 @@ Run the tests with `pytest`.
    `any` only where the PDF clearly says there is no limit.
 4. Fill in `last_checked` (YYYY-MM-DD) and `checked_by` (your initials), then
    change `status` from `draft` to `verified`. Only a person does this step.
-5. Run `python -m app.schemes data/schemes.csv`, then restart the app.
+5. Run `python -m app.schemes data/schemes.csv`, then rebuild the chat index
+   (`python -m tools.build_index`) and restart the app.
+
+## The chat
+
+The chat answers only from the guideline PDFs of verified schemes for the
+chosen state. Build its index after adding or changing PDFs:
+
+```
+python -m tools.build_index
+```
+
+This always builds the keyword index (SQLite FTS5), which needs no key and no
+internet. With a Gemini key, and `CHAT_MODE` not `passages`, it also builds the
+meaning-search index (Chroma, Gemini embeddings). Scanned PDFs are reported and
+left out. The index lives in `data/index/` and is not committed.
+
+`CHAT_MODE` in `.env` picks how questions are answered:
+
+| Mode | What happens |
+|---|---|
+| `auto` (default) | Gemini writes an answer from the best 6 passages, with page references. If Gemini fails, has no key, hits its limit or takes over 8 seconds, the chat shows 1 to 3 passages exactly as in the PDF instead, labelled "AI answer unavailable. Exact text from the official document:" |
+| `ai` | Gemini answers; problems are shown as errors, never as passages. |
+| `passages` | Exact passages only. Gemini is never contacted. |
+
+AI answers are checked by code: every cited passage must have been sent, and
+every amount, date and percentage must appear in the cited passages. A failed
+check is retried once, then the chat says "I couldn't find that in the
+official documents." The details form is never sent to the chat.
+
+Passage search uses `data/synonyms.txt` to match everyday words to the
+documents' words (for example `papers = documents, certificates`). Edit it
+freely and restart the app.
 
 ## Status
 
-Phases 0 to 3 done; phase 4 (draft tool) built and waiting for real PDFs. Running the app, adding a
-scheme and adding a state will be documented here as later phases are built.
+Phases 0 to 4 done. Phase 5 (chat with sources and the passages fallback) built
+and waiting for review. Phases 6 and 7 (evaluation, deployment) are next.

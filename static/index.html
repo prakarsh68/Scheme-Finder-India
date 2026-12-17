@@ -93,6 +93,7 @@
     </section>
     </div>
 
+    <div class="right-col">
     <section class="panel" id="schemes-panel" aria-labelledby="schemes-heading">
       <div class="panel-head">
         <h2 id="schemes-heading">Schemes</h2>
@@ -122,6 +123,29 @@
       <div id="match-results" hidden></div>
       <p id="schemes-empty" class="empty">Choose a state to see its schemes.</p>
     </section>
+
+    <section class="panel" id="chat-panel" aria-labelledby="chat-heading">
+      <h2 id="chat-heading">Ask about these schemes</h2>
+      <p class="notice">Don't type personal details here.</p>
+      <p id="chat-about" class="muted small">Answers come only from the official guideline PDFs of the
+        checked schemes for your state, with the page they came from. Your question is sent to Google's
+        Gemini AI to write the answer. This site does not save it. Your details above are never sent.</p>
+      <p id="chat-scope" class="chat-scope" hidden>
+        <span id="chat-scope-text"></span>
+        <button type="button" id="chat-scope-clear" class="link-button">Ask about all schemes instead</button>
+      </p>
+      <form id="chat-form" novalidate>
+        <label for="chat-question">Your question</label>
+        <textarea id="chat-question" rows="2" maxlength="500" autocomplete="off"
+                  placeholder="For example: What documents do I need?"></textarea>
+        <div class="buttons">
+          <button type="submit" id="chat-send" class="primary">Ask</button>
+        </div>
+      </form>
+      <p id="chat-status" class="muted small" role="status" aria-live="polite"></p>
+      <div id="chat-log" class="chat-log"></div>
+    </section>
+    </div>
   </main>
 
   <footer class="site-footer">
