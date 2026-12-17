@@ -23,6 +23,20 @@ pip install -r requirements.txt
 copy .env.example .env          # then put your Gemini key in .env
 ```
 
+## Running the app
+
+```
+uvicorn app.main:app --reload
+```
+
+Then open http://127.0.0.1:8000. To try it with the invented sample schemes
+(a "Sample data" banner is shown), set `APP_MODE=sample` in `.env`.
+
+The map needs `data/india_states.geojson`: a file whose borders follow the
+official Survey of India map, in longitude/latitude (WGS84). Without it the page
+shows the state list and a notice. Shapes are matched to states by name; any
+that are not recognised, or states missing from the file, are listed on the page.
+
 ## Layout
 
 ```
@@ -53,5 +67,5 @@ Run the tests with `pytest`.
 
 ## Status
 
-Phases 0 (setup) and 1 (data format and checks) done. Running the app, adding a
+Phases 0 (setup), 1 (data format and checks) and 2 (map and scheme list) done. Running the app, adding a
 scheme and adding a state will be documented here as later phases are built.

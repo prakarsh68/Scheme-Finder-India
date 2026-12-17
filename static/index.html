@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scheme Finder India</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div id="sample-banner" class="banner" hidden>
+    Sample data: these schemes are invented for testing and are not real.
+  </div>
+
+  <header class="site-header">
+    <h1>Scheme Finder India</h1>
+    <p class="tagline">Find government scholarships for students, by home state.</p>
+    <p class="not-official">A student project, not a government website.</p>
+  </header>
+
+  <main class="layout">
+    <section class="panel" id="state-panel" aria-labelledby="state-heading">
+      <h2 id="state-heading">Choose your home state</h2>
+      <div id="map" class="map"></div>
+      <p id="map-notice" class="notice" role="status" hidden></p>
+      <div class="field">
+        <label for="state-select">Or pick from a list</label>
+        <select id="state-select">
+          <option value="">Select a state or territory</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="panel" id="schemes-panel" aria-labelledby="schemes-heading">
+      <div class="panel-head">
+        <h2 id="schemes-heading">Schemes</h2>
+        <span id="schemes-scope" class="muted"></span>
+      </div>
+      <p id="state-note" class="notice" hidden></p>
+
+      <div id="filters" class="filters" hidden>
+        <fieldset class="level-filter">
+          <legend>Show</legend>
+          <label><input type="radio" name="level" value="all" checked> All</label>
+          <label><input type="radio" name="level" value="central"> Central</label>
+          <label><input type="radio" name="level" value="state"> State</label>
+        </fieldset>
+        <div class="field inline">
+          <label for="edu-filter">Education level</label>
+          <select id="edu-filter">
+            <option value="">All levels</option>
+          </select>
+        </div>
+      </div>
+
+      <p id="schemes-count" class="muted" aria-live="polite"></p>
+      <ul id="scheme-list" class="scheme-list"></ul>
+      <p id="schemes-empty" class="empty">Choose a state to see its schemes.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Scheme Finder India is a student project, not a government website.
+       Always confirm details on the official page. The department makes the final decision.</p>
+  </footer>
+
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="dialog-head">
+      <h2 id="detail-title"></h2>
+      <button type="button" id="detail-close" class="close" aria-label="Close">×</button>
+    </div>
+    <div id="detail-body"></div>
+  </dialog>
+</body>
+</html>
