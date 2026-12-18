@@ -146,6 +146,7 @@
       </div>
       <div id="chat-log" class="chat-log">
         <div id="chat-welcome" class="chat-welcome">
+          <div class="welcome-orb" aria-hidden="true"></div>
           <p class="welcome-title">Ask a question about the scholarships for your state.</p>
           <p id="chat-about" class="muted">Answers come only from the official guideline PDFs of the
             checked schemes for your state, with the scheme and its official link. Your question is sent to the Groq
@@ -197,7 +198,7 @@
         </fieldset>
         <div class="search">
           <label for="scheme-search" class="sr-only">Search schemes by name</label>
-          <input id="scheme-search" type="search" autocomplete="off" placeholder="Search schemes by name">
+          <input id="scheme-search" type="search" autocomplete="off" autofocus placeholder="Search schemes by name">
         </div>
         <div class="field inline">
           <label for="edu-filter">Education level</label>

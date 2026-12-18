@@ -695,7 +695,8 @@ async function askChat(e) {
   const body = { state: state.code, question }; // never the details form
   if (state.chatScheme) body.scheme_id = state.chatScheme.id;
   $("chat-send").disabled = true;
-  status.textContent = "Searching the official documents…";
+  status.textContent = "Searching the official documents";
+  status.classList.add("busy"); // animated dots while waiting
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
@@ -717,6 +718,7 @@ async function askChat(e) {
   } catch {
     status.textContent = "Couldn't reach the server. Check your connection and try again.";
   } finally {
+    status.classList.remove("busy");
     $("chat-send").disabled = false;
   }
 }

@@ -16,10 +16,17 @@
   --red-soft: #fbe9e9;
   --ink: #1c2733;
   --muted: #55616f;
-  --line: #d9e1ea;
-  --panel: rgba(255, 255, 255, .94);
-  --solid: #ffffff;     /* dialogs, inputs, cards */
-  --soft: #f2f6fb;      /* toolbars, tags */
+  --line: rgba(31, 60, 100, .14);
+  --panel: rgba(255, 255, 255, .5);   /* frosted glass: see "glass and motion" below */
+  --solid: rgba(255, 255, 255, .72);  /* inputs, cards */
+  --soft: rgba(255, 255, 255, .45);   /* toolbars, tags */
+  --dialog-bg: rgba(255, 255, 255, .84);
+  --glass-border: rgba(255, 255, 255, .7);
+  --glass-shine: rgba(255, 255, 255, .55);
+  --blur: blur(18px) saturate(160%);
+  --orb-1: rgba(239, 125, 26, .38);
+  --orb-2: rgba(31, 95, 166, .32);
+  --orb-3: rgba(19, 138, 82, .22);
   --on-primary: #ffffff;
   --shadow: 0 2px 6px rgba(20, 40, 70, .08), 0 8px 24px rgba(20, 40, 70, .08);
   --radius: 12px;
@@ -63,10 +70,16 @@
   --red-soft: rgba(225, 90, 90, .18);
   --ink: #e9eef6;
   --muted: #a7b3c4;
-  --line: #2c3f60;
-  --panel: rgba(12, 24, 48, .9);
-  --solid: #0f1d38;
-  --soft: #162a4d;
+  --line: rgba(255, 255, 255, .1);
+  --panel: rgba(13, 26, 52, .6);
+  --solid: rgba(10, 22, 46, .6);
+  --soft: rgba(255, 255, 255, .06);
+  --dialog-bg: rgba(12, 24, 48, .84);
+  --glass-border: rgba(255, 255, 255, .12);
+  --glass-shine: rgba(255, 255, 255, .08);
+  --orb-1: rgba(224, 168, 58, .16);
+  --orb-2: rgba(60, 110, 200, .35);
+  --orb-3: rgba(47, 168, 107, .2);
   --on-primary: #ffffff;
   --shadow: 0 2px 6px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .3);
   --backdrop: linear-gradient(90deg, #08142b, #132a55, #6b5216, #b08a2e, #6b5216, #132a55, #08142b);
@@ -548,3 +561,140 @@ button, select, input, textarea, .segmented span, .tag, .badge {
   .landing { grid-template-columns: 1fr; align-content: center; padding: 4rem 1rem 2rem; overflow: auto; }
   .landing { padding-top: 55vh; }
 }
+
+/* ---------------------------------------------------------------- glass and motion */
+/* Frosted panels over soft colour orbs that drift slowly behind the dashboard. */
+body::before, body::after {
+  content: ""; position: fixed; z-index: 0; pointer-events: none;
+  width: 46vmax; height: 46vmax; border-radius: 50%; filter: blur(70px);
+}
+body::before {
+  left: -10vmax; top: -12vmax;
+  background: radial-gradient(circle at 40% 40%, var(--orb-1), transparent 65%);
+  animation: orb-a 26s ease-in-out infinite alternate;
+}
+body::after {
+  right: -12vmax; bottom: -14vmax;
+  background: radial-gradient(circle at 50% 50%, var(--orb-2), transparent 62%),
+              radial-gradient(circle at 20% 30%, var(--orb-3), transparent 55%);
+  animation: orb-b 32s ease-in-out infinite alternate;
+}
+@keyframes orb-a { to { transform: translate(38vw, 30vh) scale(1.15); } }
+@keyframes orb-b { to { transform: translate(-34vw, -26vh) scale(.9); } }
+.dashboard { position: relative; z-index: 1; }
+
+.panel, .site-header, dialog, .toolbar, .chat-form textarea, .theme-toggle, .not-official {
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+}
+.panel {
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 var(--glass-shine), 0 10px 40px rgba(10, 30, 60, .12);
+}
+:root[data-theme="dark"] .panel { box-shadow: inset 0 1px 0 var(--glass-shine), 0 10px 40px rgba(0, 0, 0, .35); }
+.site-header { border-bottom: 1px solid var(--glass-border); box-shadow: 0 6px 30px rgba(10, 30, 60, .08); }
+.panel-head h2 { font-size: 1.25rem; letter-spacing: -.01em; }
+
+/* The coloured stripe under the header flows slowly. */
+.header-stripe {
+  height: 3px; background-size: 200% 100%; animation: drift 12s linear infinite;
+  background-image: linear-gradient(90deg, var(--orange), var(--blue), var(--green), var(--orange));
+}
+
+/* Buttons: a soft gradient and a light sweep on hover. */
+.primary {
+  position: relative; overflow: hidden; isolation: isolate;
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0) 60%);
+  box-shadow: 0 4px 14px rgba(19, 138, 82, .28);
+}
+.primary::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%);
+  transform: translateX(-120%); transition: transform .7s ease;
+}
+.primary:hover::after { transform: translateX(120%); }
+.primary:hover { box-shadow: 0 6px 20px rgba(19, 138, 82, .38); transform: translateY(-1px); }
+.secondary:hover, .theme-toggle:hover { transform: translateY(-1px); }
+
+.details-toggle {
+  position: relative; overflow: hidden; isolation: isolate;
+  background-image: linear-gradient(120deg, var(--green), #1aa36a 50%, var(--green));
+  box-shadow: 0 6px 24px rgba(19, 138, 82, .35);
+}
+.details-toggle::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, .28) 50%, transparent 65%);
+  transform: translateX(-130%); animation: sheen 6s ease-in-out infinite 2s;
+}
+@keyframes sheen { 0%, 70% { transform: translateX(-130%); } 100% { transform: translateX(130%); } }
+.details-toggle:hover { transform: translateY(-1px); box-shadow: 0 10px 30px rgba(19, 138, 82, .45); filter: none; }
+.details-toggle[aria-expanded="true"] { background-image: none; background: var(--solid); box-shadow: var(--shadow); }
+.details-toggle[aria-expanded="true"]::after { animation: none; }
+.details-inner { border-top-color: var(--glass-border); }
+
+/* Inputs: glass fields with a coloured focus glow. */
+select, input[type="text"], input[type="search"], textarea { border-radius: 10px; }
+select:focus, input:focus, textarea:focus {
+  outline: none; border-color: var(--blue); box-shadow: 0 0 0 4px var(--blue-soft);
+}
+
+/* Map: the chosen state glows; others lift slightly on hover. */
+.map svg .shape.selected { stroke: var(--orange-dark); animation: chosen 2.4s ease-in-out infinite; }
+@keyframes chosen { 50% { stroke-width: 5; stroke-opacity: .55; } }
+.map svg .shape.hover:not(.selected) { stroke: var(--blue); }
+
+.state-bar {
+  border: 1px solid var(--glass-border); border-radius: 14px;
+  background: linear-gradient(120deg, var(--green-soft), var(--blue-soft));
+}
+#show-schemes { animation: nudge 1.6s ease-out 2 .4s; }
+@keyframes nudge {
+  0% { box-shadow: 0 0 0 0 rgba(19, 138, 82, .55); }
+  100% { box-shadow: 0 0 0 14px rgba(19, 138, 82, 0); }
+}
+
+/* Chat: a calm empty state, and moving dots while an answer is on its way. */
+.chat-welcome { border: 0; padding: 2rem 1rem; }
+.welcome-orb {
+  width: 72px; height: 72px; margin: 0 auto 1.1rem; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff8, transparent 45%),
+              conic-gradient(from 0deg, var(--orange), var(--blue), var(--green), var(--orange));
+  box-shadow: 0 10px 40px var(--orb-2);
+  animation: float 5s ease-in-out infinite, spin 14s linear infinite;
+}
+@keyframes float { 50% { translate: 0 -8px; } }
+@keyframes spin { to { rotate: 360deg; } }
+.chat-welcome .chip { animation: rise .5s var(--ease) both; }
+.chat-welcome .chip:nth-child(2) { animation-delay: .08s; }
+.chat-welcome .chip:nth-child(3) { animation-delay: .16s; }
+.chat-welcome .chip:nth-child(4) { animation-delay: .24s; }
+.chip { border-color: var(--glass-border); }
+.chip:hover { transform: translateY(-2px); box-shadow: 0 4px 12px var(--blue-soft); }
+#chat-status.busy::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
+@keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+.chat-entry { background: var(--soft); border-color: var(--glass-border); border-radius: 14px; }
+.chat-form textarea { border-radius: 14px; }
+
+/* Dialogs: frosted glass over a blurred page. */
+dialog { background: var(--dialog-bg); border: 1px solid var(--glass-border); border-radius: 20px; }
+.dialog-head { background: transparent; border-radius: 20px 20px 0 0; border-top: 0; position: relative; }
+.dialog-head::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; border-radius: 20px 20px 0 0;
+  background: linear-gradient(90deg, var(--orange), var(--blue), var(--green));
+}
+#detail .dialog-head { position: sticky; background: var(--dialog-bg); }
+dialog::backdrop { background: rgba(8, 18, 36, .35); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.close { border-radius: 50%; width: 2.3rem; height: 2.3rem; padding: 0; }
+.close:hover { rotate: 90deg; }
+.close { transition: rotate .25s var(--ease), background-color .2s ease; }
+
+/* Scheme cards: glass with a glow in their own colour on hover. */
+.scheme-card { background: var(--solid); border-color: var(--glass-border); border-radius: 14px; }
+.scheme-card:hover { transform: translateY(-3px); box-shadow: 0 12px 30px rgba(31, 95, 166, .18); }
+.scheme-card.state:hover { box-shadow: 0 12px 30px rgba(239, 125, 26, .2); }
+.toolbar { border: 1px solid var(--glass-border); border-radius: 14px; }
+.segmented span { background: transparent; }
+.segmented input:checked + span { background-image: linear-gradient(135deg, rgba(255, 255, 255, .2), transparent); }
+.tab .count { transition: transform .25s var(--ease); }
+.tab[aria-selected="true"] .count { transform: scale(1.12); }
+.benefit-box { border: 1px solid var(--glass-border); }
