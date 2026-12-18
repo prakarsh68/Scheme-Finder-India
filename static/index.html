@@ -13,6 +13,28 @@
     Sample data: these schemes are invented for testing and are not real.
   </div>
 
+  <section id="landing" class="landing" aria-labelledby="landing-title">
+    <div class="landing-top">
+      <p class="not-official">A student project, not a government website.</p>
+      <button type="button" class="theme-toggle" aria-pressed="false">
+        <span class="theme-icon" aria-hidden="true">☾</span> <span class="theme-label">Dark theme</span>
+      </button>
+    </div>
+    <div class="landing-text">
+      <h2 id="landing-title">Scheme Finder India</h2>
+      <p class="landing-lead">Find government scholarships for students, by home state.</p>
+      <p class="landing-sub">Central and state schemes, the rules in plain words, and answers from the
+        official guidelines.</p>
+      <button type="button" id="enter" class="primary enter">Start with India <span aria-hidden="true">→</span></button>
+      <p class="landing-hint">Or click India on the globe.</p>
+    </div>
+    <div class="globe-wrap">
+      <canvas id="globe" role="img" aria-label="A slowly turning globe with India highlighted. Click India to begin."></canvas>
+    </div>
+    <p class="landing-credit">Globe: Natural Earth (public domain), simplified.</p>
+  </section>
+
+  <div id="dashboard" class="dashboard behind" inert>
   <header class="site-header">
     <div class="header-inner">
       <div class="brand">
@@ -26,14 +48,18 @@
       </button>
       <div class="header-end">
         <p class="not-official">A student project, not a government website.</p>
-        <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false">
-          <span class="theme-icon" aria-hidden="true">☾</span> <span id="theme-label">Dark theme</span>
+        <button type="button" class="theme-toggle" aria-pressed="false">
+          <span class="theme-icon" aria-hidden="true">☾</span> <span class="theme-label">Dark theme</span>
+        </button>
+        <button type="button" id="to-globe" class="theme-toggle">
+          <span class="theme-icon" aria-hidden="true">◍</span> Globe
         </button>
       </div>
     </div>
 
-    <section id="details-panel" class="details-panel" aria-label="Your details" hidden>
+    <section id="details-panel" class="details-panel" aria-label="Your details" inert>
       <form id="details-form" novalidate>
+       <div class="details-inner">
         <div class="form-row">
           <div class="field">
             <label for="d-education">Studying in</label>
@@ -81,6 +107,7 @@
             <button type="submit" class="primary">Find my schemes</button>
           </div>
         </div>
+       </div>
       </form>
     </section>
     <div class="header-stripe" aria-hidden="true"></div>
@@ -149,6 +176,7 @@
     <p>Scheme Finder India is a student project, not a government website.
        Always confirm details on the official page. The department makes the final decision.</p>
   </footer>
+  </div>
 
   <dialog id="schemes" class="schemes-dialog" aria-labelledby="schemes-heading">
     <div class="dialog-head">

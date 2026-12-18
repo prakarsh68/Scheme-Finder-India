@@ -1,6 +1,7 @@
 // Page logic. All text from the server is inserted with textContent, never as HTML.
 
 import { initMap } from "./map.js";
+import { createGlobe } from "./globe.js";
 
 const EDUCATION = {
   class_1_8: "Class 1 to 8",
@@ -24,6 +25,7 @@ const state = {
   code: "", data: null, statesByCode: {}, map: null, matching: false, results: null, matchSeq: 0,
   chatScheme: null, // { id, name } when the chat is about one scheme
   activeTab: null, // which match group is open
+  globe: null, // the landing page's globe, once loaded
 };
 
 // ---------------------------------------------------------------- helpers
@@ -101,32 +103,55 @@ function availabilityText(s) {
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   const dark = theme === "dark";
-  $("theme-toggle").setAttribute("aria-pressed", String(dark));
-  $("theme-label").textContent = dark ? "Light theme" : "Dark theme";
-  $("theme-toggle").querySelector(".theme-icon").textContent = dark ? "☀" : "☾";
+  for (const b of document.querySelectorAll(".theme-toggle[aria-pressed]")) {
+    b.setAttribute("aria-pressed", String(dark));
+    b.querySelector(".theme-label").textContent = dark ? "Light theme" : "Dark theme";
+    b.querySelector(".theme-icon").textContent = dark ? "☀" : "☾";
+  }
+  state.globe?.refreshColors();
 }
+
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function setUpTheme() {
   let saved = null;
   try { saved = localStorage.getItem("theme"); } catch { /* storage blocked: use the system setting */ }
   const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   applyTheme(saved === "dark" || saved === "light" ? saved : system);
-  $("theme-toggle").addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    applyTheme(next);
-    try { localStorage.setItem("theme", next); } catch { /* not kept: fine */ }
-  });
+  for (const b of document.querySelectorAll(".theme-toggle[aria-pressed]")) {
+    b.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      // Cross-fade the whole page where the browser can; otherwise switch at once.
+      if (document.startViewTransition && !reduceMotion()) document.startViewTransition(() => applyTheme(next));
+      else applyTheme(next);
+      try { localStorage.setItem("theme", next); } catch { /* not kept: fine */ }
+    });
+  }
 }
 
 // ---------------------------------------------------------------- panels
 
+// The details row slides open; while closed it is inert, so its fields cannot be reached.
 function setDetailsOpen(open) {
-  $("details-panel").hidden = !open;
+  const panel = $("details-panel");
+  panel.classList.toggle("open", open);
+  panel.inert = !open;
   $("details-toggle").setAttribute("aria-expanded", String(open));
 }
 
+// Dialogs fade out before closing.
+function closeDialog(d) {
+  if (!d.open || d.classList.contains("closing")) return;
+  if (reduceMotion()) return d.close();
+  d.classList.add("closing");
+  setTimeout(() => {
+    d.classList.remove("closing");
+    d.close();
+  }, 180);
+}
+
 function openDetailsAt(id) {
-  if ($("schemes").open) $("schemes").close();
+  closeDialog($("schemes"));
   setDetailsOpen(true);
   $(id).focus();
 }
@@ -139,7 +164,10 @@ function updateDetailsCount() {
 }
 
 function openSchemes() {
-  if (state.data && !$("schemes").open) $("schemes").showModal();
+  const d = $("schemes");
+  if (!state.data) return;
+  d.classList.remove("closing");
+  if (!d.open) d.showModal();
 }
 
 // ---------------------------------------------------------------- states
@@ -197,6 +225,14 @@ async function selectState(code, open = true) {
 
 // ---------------------------------------------------------------- list
 
+// Cards rise in when the list changes, except while a search is being typed.
+let animateNext = true;
+function consumeAnimate() {
+  const on = animateNext;
+  animateNext = true;
+  return on;
+}
+
 function currentFilters() {
   return {
     level: document.querySelector('input[name="level"]:checked').value,
@@ -226,6 +262,7 @@ function renderList() {
   const all = state.data.schemes;
   const shown = all.filter(passesFilters);
 
+  list.classList.toggle("animate", consumeAnimate());
   list.replaceChildren(...groupedList(shown));
   $("schemes-count").textContent = all.length ? `Showing ${shown.length} of ${all.length} schemes` : "";
   empty.hidden = shown.length > 0;
@@ -350,6 +387,7 @@ function renderResults() {
   const shown = items[state.activeTab];
   const panel = $("match-results");
   panel.setAttribute("aria-labelledby", `tab-${state.activeTab}`);
+  panel.classList.toggle("animate", consumeAnimate());
   panel.replaceChildren(shown.length
     ? el("ul", { class: "scheme-list" }, ...shown.map((s) => schemeCard(s, resultExtras(s))))
     : el("p", { class: "muted" }, "None."));
@@ -568,8 +606,8 @@ async function openDetail(id) {
   const askButton = el("button", { type: "button", class: "secondary" }, "Ask about this scheme");
   askButton.addEventListener("click", () => {
     setChatScheme({ id: s.id, name: s.name });
-    $("detail").close();
-    if ($("schemes").open) $("schemes").close();
+    closeDialog($("detail"));
+    closeDialog($("schemes"));
     $("chat-question").focus();
   });
   body.append(el("div", { class: "buttons" }, askButton));
@@ -675,12 +713,66 @@ async function askChat(e) {
     $("chat-welcome").hidden = true;
     const entry = chatEntry(question, data);
     $("chat-log").append(entry);
-    entry.scrollIntoView({ block: "start" });
+    entry.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" });
   } catch {
     status.textContent = "Couldn't reach the server. Check your connection and try again.";
   } finally {
     $("chat-send").disabled = false;
   }
+}
+
+// ---------------------------------------------------------------- landing
+
+// The globe opens first on every visit, even when the address names a state (such as
+// /#MH): that state is chosen behind it. If the globe cannot load, the dashboard opens.
+function enterDashboard() {
+  const landing = $("landing");
+  landing.classList.add("leaving");
+  landing.inert = true;
+  $("dashboard").inert = false;
+  $("dashboard").classList.remove("behind");
+  setTimeout(() => {
+    landing.hidden = true;
+    state.globe?.stop();
+  }, reduceMotion() ? 0 : 800);
+  const heading = $("state-heading");
+  heading.setAttribute("tabindex", "-1");
+  heading.focus({ preventScroll: true });
+}
+
+function showLanding() {
+  closeDialog($("detail"));
+  closeDialog($("schemes"));
+  setDetailsOpen(false);
+  const landing = $("landing");
+  landing.hidden = false;
+  landing.inert = false;
+  $("dashboard").inert = true;
+  $("dashboard").classList.add("behind");
+  state.globe.returnFromIndia();
+  state.globe.start();
+  requestAnimationFrame(() => landing.classList.remove("leaving", "flying")); // after it is shown, so it fades in
+  $("enter").focus();
+}
+
+async function setUpLanding() {
+  const pick = () => {
+    $("landing").classList.add("flying"); // the text fades while the globe turns to India
+    state.globe.flyToIndia(enterDashboard);
+  };
+  try {
+    state.globe = await createGlobe($("globe"), { onPick: pick });
+  } catch {
+    state.globe = null; // no globe: go straight to the dashboard
+  }
+  if (!state.globe) {
+    $("to-globe").hidden = true;
+    enterDashboard();
+    return;
+  }
+  $("enter").addEventListener("click", pick);
+  $("to-globe").addEventListener("click", showLanding);
+  state.globe.start();
 }
 
 // ---------------------------------------------------------------- start
@@ -692,7 +784,7 @@ async function start() {
   setUpTheme();
   setUpDetailsForm();
   $("details-toggle").addEventListener("click", () => {
-    const open = $("details-panel").hidden;
+    const open = !$("details-panel").classList.contains("open");
     setDetailsOpen(open);
     if (open) $("d-education").focus();
   });
@@ -703,11 +795,14 @@ async function start() {
   });
   $("details-hint-open").addEventListener("click", () => openDetailsAt("d-education"));
   $("show-schemes").addEventListener("click", openSchemes);
-  $("schemes-close").addEventListener("click", () => $("schemes").close());
+  $("schemes-close").addEventListener("click", () => closeDialog($("schemes")));
   $("schemes").addEventListener("click", (e) => {
-    if (e.target === $("schemes")) $("schemes").close(); // click on the backdrop
+    if (e.target === $("schemes")) closeDialog($("schemes")); // click on the backdrop
   });
-  $("scheme-search").addEventListener("input", () => state.data && renderList());
+  $("scheme-search").addEventListener("input", () => {
+    animateNext = false;
+    if (state.data) renderList();
+  });
   $("match-tabs").addEventListener("keydown", onTabKey);
   for (const chip of document.querySelectorAll(".chip.example")) {
     chip.addEventListener("click", () => {
@@ -721,9 +816,15 @@ async function start() {
   for (const r of document.querySelectorAll('input[name="level"]')) {
     r.addEventListener("change", () => state.data && renderList());
   }
-  $("detail-close").addEventListener("click", () => $("detail").close());
+  $("detail-close").addEventListener("click", () => closeDialog($("detail")));
+  for (const d of [$("schemes"), $("detail")]) {
+    d.addEventListener("cancel", (e) => { // Esc: fade out like the close button
+      e.preventDefault();
+      closeDialog(d);
+    });
+  }
   $("detail").addEventListener("click", (e) => {
-    if (e.target === $("detail")) $("detail").close(); // click on the backdrop
+    if (e.target === $("detail")) closeDialog($("detail")); // click on the backdrop
   });
 
   await loadStates();
@@ -731,6 +832,7 @@ async function start() {
 
   const fromHash = location.hash.slice(1).toUpperCase();
   if (state.statesByCode[fromHash]) selectState(fromHash, false);
+  await setUpLanding();
 }
 
 start();

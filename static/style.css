@@ -30,6 +30,18 @@
   --map-hover: #b5d3f0;
   --map-text: #17302e;
   --map-halo: #ffffff;
+  --globe-ocean-1: #7fb8ec;
+  --globe-ocean-2: #1f5fa6;
+  --globe-land: #9fd8b4;
+  --globe-border: rgba(19, 90, 60, .55);
+  --globe-india: #ef7d1a;
+  --globe-india-hover: #ff9a3d;
+  --globe-glow: rgba(255, 255, 255, .75);
+  --globe-grid: rgba(255, 255, 255, .22);
+  --globe-label: #ffffff;
+  --star: rgba(31, 95, 166, .7);   /* light theme: blue and orange stars, so they show on the pale sky */
+  --star-warm: rgba(214, 104, 10, .75);
+  --ease: cubic-bezier(.2, .7, .2, 1);
   color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
@@ -63,6 +75,17 @@
   --map-hover: #4677b5;
   --map-text: #f2f5fa;
   --map-halo: #0b1730;
+  --globe-ocean-1: #23508f;
+  --globe-ocean-2: #061229;
+  --globe-land: #2b7a5a;
+  --globe-border: rgba(170, 210, 255, .35);
+  --globe-india: #e0a83a;
+  --globe-india-hover: #f5c55e;
+  --globe-glow: rgba(224, 168, 58, .4);
+  --globe-grid: rgba(255, 255, 255, .1);
+  --globe-label: #f7e2b0;
+  --star: #ffffff;
+  --star-warm: #f3cf7e;
   color-scheme: dark;
 }
 :root[data-theme="dark"] .primary { background: #17844f; border-color: #17844f; }
@@ -84,10 +107,14 @@ body {
   from { background-position: 200% 0; }
   to { background-position: 0 0; }
 }
+/* Fewer moving parts for people who ask their computer for that. */
 @media (prefers-reduced-motion: reduce) {
-  body { animation: none; }
-  dialog[open] { animation: none !important; }
+  *, *::before, *::after, ::backdrop {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
 }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .35s; }
 
 h1, h2, h3, h4 { line-height: 1.25; }
 h2 { font-size: 1.2rem; margin: 0; }
@@ -97,6 +124,7 @@ h3 { font-size: 1rem; margin: 1.25rem 0 .4rem; }
 a { color: var(--blue); }
 a:hover { color: var(--blue-dark); }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+h2[tabindex="-1"]:focus { outline: none; } /* headings focused by the page, not by the student */
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -145,7 +173,13 @@ a:hover { color: var(--blue-dark); }
 .details-toggle[aria-expanded="true"] .chevron { transform: rotate(180deg); }
 
 /* The details form: one wide row across the screen, with large text. */
-.details-panel { padding: .25rem 1.5rem 1rem; border-top: 1px solid var(--line); }
+.details-panel {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows .4s var(--ease), opacity .3s ease;
+}
+.details-panel.open { grid-template-rows: 1fr; opacity: 1; }
+.details-panel > form { min-height: 0; overflow: hidden; }
+.details-inner { padding: .25rem 1.5rem 1rem; border-top: 1px solid var(--line); }
 .form-row {
   display: grid; gap: 1rem;
   /* Wider columns for the long labels; labels wrap rather than overflow on narrower screens. */
@@ -243,9 +277,15 @@ dialog {
   border: 1px solid var(--line); border-radius: 14px; padding: 0;
   background: var(--solid); color: var(--ink); box-shadow: 0 24px 60px rgba(5, 15, 35, .35);
 }
-dialog[open] { animation: pop .18s ease-out; }
+dialog[open] { animation: pop .28s var(--ease); }
+dialog[open]::backdrop { animation: fade .28s ease; }
+dialog.closing { animation: pop-out .18s ease-in forwards; }
+dialog.closing::backdrop { animation: fade-out .18s ease-in forwards; }
+@keyframes pop-out { to { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
 @keyframes pop {
-  from { opacity: 0; transform: translateY(12px) scale(.98); }
+  from { opacity: 0; transform: translateY(16px) scale(.96); }
   to { opacity: 1; transform: none; }
 }
 dialog::backdrop { background: rgba(10, 20, 40, .5); }
@@ -438,4 +478,73 @@ dialog::backdrop { background: rgba(10, 20, 40, .5); }
   .detail-grid, .rules { grid-template-columns: 1fr; }
   .rules dd { margin-bottom: .4rem; }
   .schemes-dialog { width: calc(100vw - 1rem); height: calc(100vh - 1rem); }
+}
+
+/* ---------------------------------------------------------------- landing: the globe */
+.dashboard {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  transition: opacity .6s ease .15s, transform .7s var(--ease) .15s;
+}
+.dashboard.behind { opacity: 0; transform: scale(.97); pointer-events: none; }
+.landing {
+  position: fixed; inset: 0; z-index: 5;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center;
+  padding: 0 4vw; gap: 2rem;
+  transition: opacity .6s ease, transform .8s var(--ease);
+}
+.landing.leaving { opacity: 0; transform: scale(1.06); pointer-events: none; }
+.landing-text, .landing-top, .landing-credit { transition: opacity .5s ease, transform .6s var(--ease); }
+.landing.flying .landing-text, .landing.flying .landing-top, .landing.flying .landing-credit {
+  opacity: 0; transform: translateX(-24px); pointer-events: none;
+}
+.landing-top {
+  position: absolute; z-index: 1; top: 1.25rem; right: 1.5rem; display: flex; gap: .75rem; align-items: center;
+}
+.landing-text { position: relative; z-index: 1; max-width: 34rem; animation: rise .8s var(--ease) both; }
+.landing-text h2 {
+  font-size: clamp(2.4rem, 4.2vw, 4rem); line-height: 1.05; margin: 0 0 1rem; color: var(--green-dark);
+  letter-spacing: -.02em;
+}
+.landing-lead { font-size: 1.45rem; font-weight: 600; margin: 0 0 .75rem; color: var(--ink); }
+.landing-sub { font-size: 1.1rem; color: var(--muted); margin: 0 0 2rem; }
+.enter { font-size: 1.2rem; padding: .8rem 1.8rem; border-radius: 999px; box-shadow: var(--shadow); }
+.enter span { display: inline-block; transition: transform .25s var(--ease); }
+.enter:hover span { transform: translateX(4px); }
+.landing-hint { color: var(--muted); margin: .9rem 0 0 .5rem; }
+/* The canvas fills the page so the zoom into India is never cut off; text sits above it. */
+.globe-wrap { position: absolute; inset: 0; z-index: 0; animation: fade 1.2s ease both .2s; }
+#globe { width: 100%; height: 100%; display: block; }
+#globe.over-india { cursor: pointer; }
+.landing-credit { position: absolute; z-index: 1; bottom: .6rem; right: 1.5rem; margin: 0; font-size: .72rem; color: var(--muted); }
+
+/* ---------------------------------------------------------------- motion */
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+.dashboard:not(.behind) .panel { animation: rise .6s var(--ease) both; }
+.dashboard:not(.behind) #chat-panel { animation-delay: .1s; }
+.animate > li, .animate .scheme-list > li { animation: rise .35s var(--ease) both; }
+.animate > li:nth-child(2), .animate .scheme-list > li:nth-child(2) { animation-delay: .04s; }
+.animate > li:nth-child(3), .animate .scheme-list > li:nth-child(3) { animation-delay: .08s; }
+.animate > li:nth-child(4), .animate .scheme-list > li:nth-child(4) { animation-delay: .12s; }
+.animate > li:nth-child(n+5), .animate .scheme-list > li:nth-child(n+5) { animation-delay: .16s; }
+.chat-entry { animation: rise .35s var(--ease) both; }
+.state-bar, .notice, .chat-scope, #details-error { animation: rise .3s var(--ease) both; }
+.chat-log { scroll-behavior: smooth; }
+
+button, select, input, textarea, .segmented span, .tag, .badge {
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease,
+              box-shadow .2s ease, transform .12s ease, filter .2s ease;
+}
+.primary:active, .secondary:active, .chip:active, .fix:active, .details-toggle:active,
+.theme-toggle:active, .segmented label:active span { transform: scale(.97); }
+.panel, .site-header, dialog, .scheme-card, .chat-entry {
+  transition: background-color .3s ease, border-color .3s ease, color .3s ease,
+              box-shadow .2s ease, transform .2s var(--ease);
+}
+.map svg .shape, .map svg .shared { transition: fill .3s ease; }
+.tab { transition: color .2s ease, border-color .25s ease; }
+.chevron { transition: transform .3s var(--ease); }
+
+@media (max-width: 860px) {
+  .landing { grid-template-columns: 1fr; align-content: center; padding: 4rem 1rem 2rem; overflow: auto; }
+  .landing { padding-top: 55vh; }
 }

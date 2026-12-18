@@ -27,3 +27,7 @@ data/pdfs/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Natural Earth source shapefile (about 9 MB). The page uses static/world.json,
+# built from it by tools/build_world.py; keep the source on your own computer.
+static/ne_10m_admin_0_countries_ind/
