@@ -90,7 +90,7 @@ def test_detail_keeps_any_and_blank_apart(client):
     m = client.get("/api/schemes/sample-central-merit").json()
     assert m["education"] == ["ug", "pg"] and m["income_max"] == 450000
     assert m["documents"] == ["Income certificate", "Last marksheet", "Admission proof"]
-    assert m["source_pages"] == [2, 3]
+    assert "source_pages" not in m  # page numbers are never shown
     assert m["other_rules"].startswith("Must be in the top 20 percentile")
 
 

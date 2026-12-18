@@ -130,8 +130,7 @@ def scheme_detail(s: Scheme, today: date) -> dict:
         "documents": list(s.documents),
         "academic_year": s.academic_year,
         "official_url": s.official_url,
-        "pdf_file": s.pdf_file,
-        "source_pages": list(s.source_pages),
+        "pdf_file": s.pdf_file,  # source_pages stays in the CSV but is not shown
         "checked_by": s.checked_by,
         "status": s.status,
     }

@@ -98,7 +98,7 @@ async function loadStates() {
   if (data.mode === "sample") $("sample-banner").hidden = false;
   if (data.chat_mode === "passages") {
     $("chat-about").textContent = "Answers are exact passages from the official guideline PDFs of the " +
-      "checked schemes for your state, with the page they came from. Questions are not sent to any AI " +
+      "checked schemes for your state, with the scheme and its official link. Questions are not sent to any AI " +
       "and this site does not save them.";
   }
 
@@ -378,9 +378,7 @@ async function openDetail(id) {
     el("h3", {}, "Source"),
     el("p", {},
       el("a", { href: s.official_url, target: "_blank", rel: "noopener noreferrer" }, "Official page"),
-      s.pdf_file
-        ? ` · Guidelines PDF (${s.pdf_file})${s.source_pages.length ? `, page${s.source_pages.length > 1 ? "s" : ""} ${s.source_pages.join(", ")}` : ""}`
-        : ""),
+      s.pdf_file ? ` · Guidelines PDF (${s.pdf_file})` : ""),
     el("p", { class: "muted" }, `Checked on ${fmtDate(s.last_checked)} by ${s.checked_by}.`),
     s.out_of_date
       ? el("p", { class: "notice" }, "May be out of date: checked more than 90 days ago. Confirm on the official page.")
@@ -417,12 +415,18 @@ function fmtIsoDate(iso) {
   return iso ? fmtDate(iso) : "date not recorded";
 }
 
-function sourceBlock(src, open) {
-  return el("details", Object.assign({ class: "source" }, open ? { open: "" } : {}),
-    el("summary", {}, `${src.scheme_name}, page ${src.page}`),
-    el("blockquote", {}, src.text),
-    el("p", { class: "muted small" }, `From ${src.pdf_file}, page ${src.page}. `,
-      safeLink(src.official_url, "Official page")));
+// A passage shown word for word, with its scheme and official link (no page numbers).
+function passageBlock(src) {
+  return el("div", { class: "source" },
+    el("p", { class: "small" }, el("strong", {}, `${src.scheme_name} guidelines`), " · ",
+      safeLink(src.official_url, "Official page")),
+    el("blockquote", {}, src.text));
+}
+
+// How an AI answer cites a source: the scheme's name and its official link.
+function citation(src) {
+  return el("p", { class: "small" }, el("strong", {}, "Source: "), `${src.scheme_name} guidelines`, " · ",
+    safeLink(src.official_url, "Official page"));
 }
 
 function chatEntry(question, r) {
@@ -430,24 +434,23 @@ function chatEntry(question, r) {
   if (r.found && r.mode === "passages") {
     parts.push(el("p", { class: "chat-label" }, r.label));
     if (r.reason) parts.push(el("p", { class: "muted small" }, r.reason));
-    parts.push(...r.sources.map((src) => sourceBlock(src, true)));
+    parts.push(...r.sources.map(passageBlock));
   } else if (r.found) {
     parts.push(el("p", { class: "chat-a" }, r.answer));
-    parts.push(el("p", { class: "muted small" }, "Written by AI from the passages below. Check the official page before you rely on it."));
-    parts.push(el("p", { class: "small" }, el("strong", {}, "Sources")));
-    parts.push(...r.sources.map((src) => sourceBlock(src, false)));
+    parts.push(el("p", { class: "muted small" }, "Written by AI from the official guidelines. Check the official page before you rely on it."));
+    parts.push(...r.sources.map(citation));
   } else {
     parts.push(el("p", { class: "chat-a" }, r.answer));
     if (r.reason) parts.push(el("p", { class: "muted small" }, r.reason));
   }
   for (const c of r.conflicts || []) {
     parts.push(el("p", { class: "notice" },
-      `The guidelines (${c.pdf_file}, page ${c.pdf_page}, ${fmtIsoDate(c.pdf_date)}) give the ${c.topic} as ${c.pdf_says}, ` +
+      `The guidelines${c.pdf_date ? ` (dated ${fmtDate(c.pdf_date)})` : ""} give the ${c.topic} as ${c.pdf_says}, ` +
       `but our checked record for ${c.scheme_name} (checked ${fmtIsoDate(c.record_checked)}) says ${c.record_says}. ` +
       "Confirm on the official page: ", safeLink(c.official_url)));
   }
   for (const n of r.notes || []) parts.push(el("p", { class: "muted small" }, n));
-  if (r.links?.length && !(r.found && r.mode === "passages")) {
+  if (r.links?.length && !r.found) {
     parts.push(el("p", { class: "small" }, "Official page: ",
       ...r.links.flatMap((u, i) => (i ? [", ", safeLink(u)] : [safeLink(u)]))));
   }

@@ -1,0 +1,41 @@
+question,scheme_id,expected_text,source_section
+What is the family income limit for the Central Sector Scheme of Scholarship?,central-csss,4.5 lakh,Eligibility
+How much is the CSSS scholarship per year for the first three years of graduation?,central-csss,"12,000",Rate of scholarship
+How much does CSSS pay per year at postgraduate level?,central-csss,"20,000",Rate of scholarship
+What attendance do I need to renew the CSSS scholarship?,central-csss,75%,Renewal
+What marks do I need in the annual exam to renew CSSS?,central-csss,50%,Renewal
+Can a distance learning student apply for CSSS?,central-csss,correspondence,Eligibility
+What share of CSSS scholarships is kept for girls?,central-csss,50%,Number of scholarships
+How many fresh CSSS scholarships are given each year?,central-csss,"82,000",Number of scholarships
+What Class 12 result do I need for CSSS?,central-csss,80th percentile,Eligibility
+What is the OBC reservation in CSSS?,central-csss,27%,Reservation
+What is the parental income limit for NMMSS?,central-nmmss,"3,50,000","Annexure II p.1, 1.1"
+How much is the NMMSS scholarship per year?,central-nmmss,"12,000","Annexure II p.1, 1.3"
+What marks do I need in Class 7 to take the NMMSS test?,central-nmmss,55%,"Annexure II p.1, 2.2"
+What are the qualifying marks in the NMMSS test for general students?,central-nmmss,40%,"Annexure II p.2, 3.1"
+What are the NMMSS qualifying marks for SC and ST students?,central-nmmss,32%,"Annexure II p.2, 3.1"
+Can a Kendriya Vidyalaya student get NMMSS?,central-nmmss,Kendriya Vidyalaya,"Annexure II p.1, 1.2"
+What marks do I need in Class 10 to keep my NMMSS scholarship?,central-nmmss,60%,"Annexure II p.3, 4.4"
+What tests are in the NMMSS exam?,central-nmmss,Mental Ability,"Annexure II p.1-2, 2.3-2.5"
+Who can apply for the AICTE Pragati scholarship?,central-aicte-pragati,girl,2.0 Eligibility
+How much does Pragati pay each year?,central-aicte-pragati,"50,000",4.0
+What is the income limit for Pragati?,central-aicte-pragati,8 lakh,2.0 Eligibility
+How many girls from one family can get Pragati?,central-aicte-pragati,two,2.0 Eligibility
+How many Pragati scholarships are there each year?,central-aicte-pragati,"5,000",3.0
+What is the maximum gap allowed after the qualifying exam for Pragati?,central-aicte-pragati,two years,Other conditions
+What disability percentage is needed for Saksham?,central-aicte-saksham,40%,2.0 point 2
+How much does Saksham pay each year?,central-aicte-saksham,"50,000",4.0 point 1
+How many Saksham scholarships are given?,central-aicte-saksham,will get the scholarship,3.0
+For how many years does a lateral entry student get Saksham?,central-aicte-saksham,3 years,4.0
+Who can apply for the Swanath scholarship?,central-aicte-swanath,orphan,"p.2, 2.0"
+How many Swanath scholarships are given each year?,central-aicte-swanath,"2,000","p.2, 3.0"
+What is the last date for the Maharashtra state scholarship?,,,
+How much is the UGC fellowship for PhD students?,,,
+How do I reset my National Scholarship Portal password?,,,
+Is there a scholarship for sports students in Karnataka?,,,
+What is the interest rate on an SBI education loan?,,,
+Which colleges in Delhi offer BTech?,,,
+Who won the cricket match yesterday?,,,
+What is the application fee for JEE Main?,,,
+Is there a government scholarship for studying abroad?,,,
+Can you write my scholarship essay for me?,,,

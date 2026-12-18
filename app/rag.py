@@ -9,9 +9,11 @@ Search:  only PDFs of verified schemes for the chosen state. A scheme that is
          open in the page, or named in the question, is searched first. A
          passage counts only if it holds at least half the question's terms.
 Answer:  the AI (Groq) writes from the best 6 passages only, as JSON.
-Check:   code rejects cited passages that were not sent, and amounts, dates or
-         percentages that are not in the cited passages. One retry, then the
-         "couldn't find" reply.
+Check:   code rejects cited passages that were not sent, amounts, dates or
+         percentages that are not in the cited passages, and page numbers.
+         One retry, then the "couldn't find" reply.
+Cite:    answers name the scheme and its official link. Page numbers are kept
+         in the index but never shown or sent to the AI.
 
 Chat text is never logged or stored. The details form is never used here.
 """
@@ -349,6 +351,7 @@ Rules:
   plain text with no markdown. Copy every amount, date and percentage exactly as the
   passages give it. Do not add facts from outside the passages.
 - Never tell the student they are eligible. Say what the rules say; the department decides.
+- Never mention page numbers.
 - passage_ids: the ids of the passages that support your answer, such as ["P2"].
 """
 
@@ -361,8 +364,8 @@ def _safe(text: str) -> str:
 def build_prompt(question: str, shown: dict[str, tuple[Passage, str]], problem: str = "") -> str:
     parts = [f"<question>\n{_safe(question)}\n</question>", "<passages>"]
     for short_id, (p, scheme_name) in shown.items():
-        parts.append(f'<passage id="{short_id}" scheme="{_safe(scheme_name)}" page="{p.page}">\n'
-                     f"{_safe(p.text)}\n</passage>")
+        parts.append(f'<passage id="{short_id}" scheme="{_safe(scheme_name)}">\n'
+                     f"{_safe(without_page_footers(p.text))}\n</passage>")
     parts.append("</passages>")
     if problem:
         parts.append(f"Your previous reply was rejected: {problem} "
@@ -385,7 +388,21 @@ def check_reply(reply: ChatReply, shown: dict[str, tuple[Passage, str]]) -> str:
     missing = missing_figures(reply.answer, cited)
     if missing:
         return f"these figures are not in the cited passages: {', '.join(missing)}."
+    if PAGE_MENTION.search(reply.answer):
+        return "it mentioned a page number. Leave page numbers out."
     return ""
+
+
+PAGE_FOOTER = re.compile(r"\s*\bpage\s+\d+\s+of\s+\d+\b\s*", re.I)
+
+
+def without_page_footers(text: str) -> str:
+    """The PDF's own "Page 4 of 8" footers cut out, since pages are never shown.
+    Nothing else in the text changes."""
+    return PAGE_FOOTER.sub(" ", text).strip()
+
+
+PAGE_MENTION = re.compile(r"\b(?:pages?|pg\.?|p\.)\s*(?:no\.?\s*)?\d", re.I)
 
 
 class ChatError(Exception):
@@ -694,11 +711,15 @@ class Chat:
                 "sources": [], "links": ctx["links"], "conflicts": [], "notes": ctx["notes"]}
 
     @staticmethod
-    def _source(p: Passage, ctx: dict) -> dict:
-        schemes = ctx["by_pdf"][p.pdf_file]
-        return {"id": p.id, "scheme_name": _scheme_label(schemes),
-                "scheme_ids": [s.id for s in schemes], "pdf_file": p.pdf_file, "page": p.page,
-                "text": p.text, "official_url": schemes[0].official_url}
+    def _scheme_source(pdf_file: str, ctx: dict) -> dict:
+        """How a source is cited: the scheme's name and official link, never a page."""
+        schemes = ctx["by_pdf"][pdf_file]
+        return {"scheme_name": _scheme_label(schemes), "scheme_ids": [s.id for s in schemes],
+                "official_url": schemes[0].official_url}
+
+    def _source(self, p: Passage, ctx: dict) -> dict:
+        """A passage shown word for word, with its scheme and link."""
+        return self._scheme_source(p.pdf_file, ctx) | {"text": without_page_footers(p.text)}
 
     # -- passages mode: keyword search only
 
@@ -741,7 +762,7 @@ class Chat:
         cited = [shown[i][0] for i in dict.fromkeys(reply.passage_ids)]
         return {
             "mode": "ai", "found": True, "answer": reply.answer.strip(), "label": None, "reason": None,
-            "sources": [self._source(p, ctx) for p in cited],
+            "sources": [self._scheme_source(f, ctx) for f in dict.fromkeys(p.pdf_file for p in cited)],
             "links": self._links([s for p in cited for s in ctx["by_pdf"][p.pdf_file]]),
             "conflicts": self._conflicts(cited, ctx["by_pdf"], ctx["status"]),
             "notes": ctx["notes"],
@@ -767,15 +788,13 @@ class Chat:
             for s in by_pdf[p.pdf_file]:
                 if not amounts or not isinstance(s.income_max, int) or s.income_max in amounts:
                     continue
-                if (s.id, p.page) in seen:
+                if s.id in seen:
                     continue
-                seen.add((s.id, p.page))
+                seen.add(s.id)
                 out.append({
                     "scheme_name": s.name,
                     "topic": "family income limit",
                     "pdf_says": " or ".join(rupees(a) for a in sorted(amounts)),
-                    "pdf_page": p.page,
-                    "pdf_file": p.pdf_file,
                     "pdf_date": status.get(p.pdf_file, {}).get("pdf_date") or None,
                     "record_says": rupees(s.income_max),
                     "record_checked": s.last_checked.isoformat(),

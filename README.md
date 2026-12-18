@@ -3,7 +3,7 @@
 A student project, not a government site. It helps students find government
 scholarships: pick your home state on a map of India, see the central and state
 schemes open to it, add a few optional details to rank them, and ask questions
-answered from the official scheme PDFs with page references.
+answered from the official scheme PDFs, citing the scheme and its official link.
 
 Version 1 covers government scholarships only: about 20 central schemes plus
 5 to 8 schemes each for Maharashtra, Karnataka, Gujarat, Jharkhand and
@@ -120,12 +120,17 @@ out. The index lives in `data/index/` and is not committed.
 
 | Mode | What happens |
 |---|---|
-| `auto` (default) | The AI (Groq) writes an answer from the best 6 passages, with page references. If it fails, has no key, hits its limit or takes over 8 seconds, the chat shows 1 to 3 passages exactly as in the PDF instead, labelled "AI answer unavailable. Exact text from the official document:" |
+| `auto` (default) | The AI (Groq) writes an answer from the best 6 passages, citing the scheme name and official link. If it fails, has no key, hits its limit or takes over 8 seconds, the chat shows 1 to 3 passages exactly as in the PDF instead, labelled "AI answer unavailable. Exact text from the official document:" |
 | `ai` | The AI answers; problems are shown as errors, never as passages. |
 | `passages` | Exact passages only. The AI is never contacted. |
 
-AI answers are checked by code: every cited passage must have been sent, and
-every amount, date and percentage must appear in the cited passages. A failed
+Answers cite the scheme and its official link, for example "Source: AICTE
+Pragati guidelines". PDF page numbers are kept inside the search index but are
+never shown, sent to the AI or checked.
+
+AI answers are checked by code: every cited passage must have been sent, every
+amount, date and percentage must appear in the cited passages, and the answer
+must not mention a page number. A failed
 check is retried once, then the chat says "I couldn't find that in the
 official documents." The details form is never sent to the chat.
 
@@ -133,6 +138,15 @@ Passage search uses `data/synonyms.txt` to match everyday words to the
 documents' words (for example `papers = documents, certificates`). Edit it
 freely and restart the app. Questions worded differently from the PDFs find
 nothing unless a synonym links the words, so add synonyms when that happens.
+
+## Evaluation (phase 6)
+
+`tests/questions.csv` has 40 questions: `question`, `scheme_id`,
+`expected_text`, `source_section`. A chat answer counts as correct when it
+contains `expected_text` and cites the right `scheme_id`. The last 10 questions
+have no answer in the documents, so the chat must say it couldn't find one.
+Pages are not checked. `tests/profiles.csv` has 30 invented students with the
+schemes each should match. The evaluation script is built in phase 6.
 
 ## Status
 

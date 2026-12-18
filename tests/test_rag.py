@@ -158,10 +158,9 @@ def test_answer_with_source_page_and_passage(built):
     data = res.json()
     assert data["found"] is True
     assert data["answer"] == "The family income limit is Rs. 3,50,000 a year."
-    (src,) = data["sources"]
-    assert src["page"] == 2 and src["pdf_file"] == "alpha.pdf"
-    assert src["scheme_name"] == "TEST Alpha Merit Scholarship (TAMS)"
-    assert "family income not more than" in src["text"]
+    (src,) = data["sources"]  # cited by scheme name and official link only
+    assert src == {"scheme_name": "TEST Alpha Merit Scholarship (TAMS)", "scheme_ids": ["test-alpha"],
+                   "official_url": "https://example.org/test-alpha"}
     assert data["links"] == ["https://example.org/test-alpha"]
     assert data["conflicts"] == []
 
@@ -261,7 +260,7 @@ def test_disagreement_with_checked_row_shows_both(built):
     data = ask(client(built, gem), "TEST Zeta family income limit?").json()
     (c,) = data["conflicts"]
     assert c["pdf_says"] == "₹2,00,000" and c["record_says"] == "₹2,50,000"
-    assert c["record_checked"] == "2026-12-01" and c["pdf_page"] == 1
+    assert c["record_checked"] == "2026-12-01" and "pdf_page" not in c
     assert c["official_url"] == "https://example.org/test-zeta"
 
 
@@ -362,10 +361,11 @@ def assert_passages(data, built):
     assert data["mode"] == "passages" and data["found"] is True
     assert data["label"] == LABEL and data["answer"] is None
     assert 1 <= len(data["sources"]) <= 3
-    stored = built["index"].passages([s["id"] for s in data["sources"]])
+    stored = {rag.without_page_footers(t) for t in built["index"].texts(list(PDFS))}
     for src in data["sources"]:
-        assert src["text"] == stored[src["id"]].text  # exactly as indexed from the PDF
-        assert src["scheme_name"] and src["page"] >= 1 and src["official_url"].startswith("https://")
+        assert src["text"] in stored  # exactly as indexed from the PDF, less "Page X of Y" footers
+        assert set(src) == {"scheme_name", "scheme_ids", "official_url", "text"}  # no page numbers
+        assert src["scheme_name"] and src["official_url"].startswith("https://")
 
 
 @pytest.mark.parametrize("make", [
@@ -378,7 +378,8 @@ def test_auto_mode_falls_back_to_exact_passages(built, make):
     data = ask(client(built, make(), mode="auto"), "TEST Alpha family income limit?").json()
     assert_passages(data, built)
     assert data["reason"]  # every fallback says why
-    assert data["sources"][0]["pdf_file"] == "alpha.pdf" and data["sources"][0]["page"] == 2
+    assert data["sources"][0]["scheme_ids"] == ["test-alpha"]
+    assert "family income not more than" in data["sources"][0]["text"]
 
 
 def test_auto_mode_falls_back_when_the_ai_is_slow(built, monkeypatch):
@@ -443,9 +444,9 @@ def test_passages_mode_question_outside_documents(built):
 def test_passages_mode_searches_only_verified_schemes_for_the_state(built):
     c = client(built, factory=never_called, mode="passages")
     data = ask(c, "hostel fees 77,777 Karnataka 99,999 Gamma everyone").json()
-    assert all(s["pdf_file"] not in ("kar.pdf", "gamma.pdf") for s in data["sources"])
+    assert all(s["scheme_ids"] not in (["test-kar"], ["test-gamma"]) for s in data["sources"])
     data = ask(c, "hostel fees 77,777 Karnataka", state="KA").json()
-    assert data["sources"] and data["sources"][0]["pdf_file"] == "kar.pdf"
+    assert data["sources"] and data["sources"][0]["scheme_ids"] == ["test-kar"]
 
 
 def test_synonyms_match_everyday_words(built):
@@ -454,7 +455,7 @@ def test_synonyms_match_everyday_words(built):
     assert without["found"] is False
     c = client(built, factory=never_called, mode="passages", synonyms={"salary": ["income"]})
     data = ask(c, q).json()
-    assert data["found"] is True and data["sources"][0]["pdf_file"] == "zeta.pdf"
+    assert data["found"] is True and data["sources"][0]["scheme_ids"] == ["test-zeta"]
 
 
 def test_synonym_file_format(tmp_path):
@@ -467,9 +468,9 @@ def test_synonym_file_format(tmp_path):
 
 def test_open_scheme_comes_first_in_passages_mode(built):
     c = client(built, factory=never_called, mode="passages")
-    assert ask(c, "What is the amount in Rs?").json()["sources"][0]["pdf_file"] == "alpha.pdf"
+    assert ask(c, "What is the amount in Rs?").json()["sources"][0]["scheme_ids"] == ["test-alpha"]
     data = ask(c, "What is the amount in Rs?", scheme_id="test-beta").json()
-    assert data["sources"][0]["pdf_file"] == "beta.pdf"
+    assert data["sources"][0]["scheme_ids"] == ["test-beta"]
 
 
 def test_build_index_tool_runs_without_a_key(built, tmp_path, monkeypatch, capsys):
@@ -494,8 +495,8 @@ def test_bad_chat_mode_stops_startup(monkeypatch):
 
 def test_broad_question_shows_several_schemes(built):
     data = ask(client(built, factory=never_called, mode="passages"), "family income").json()
-    files = [s["pdf_file"] for s in data["sources"]]
-    assert {"alpha.pdf", "zeta.pdf"} <= set(files[:2])
+    ids = [s["scheme_ids"][0] for s in data["sources"]]
+    assert {"test-alpha", "test-zeta"} <= set(ids[:2])
 
 
 def test_states_endpoint_reports_chat_mode(built):
@@ -519,7 +520,7 @@ def test_ai_mode_uses_synonyms_to_find_passages(built):
     assert ask(client(built, FakeAI([])), q).json()["found"] is False  # the AI is not asked
     gem = FakeAI([cite("up to Rs. 2 lakh", "Family income must be up to Rs. 2 lakh a year.")])
     data = ask(client(built, gem, synonyms={"salary": ["income"]}), q).json()
-    assert data["found"] is True and data["sources"][0]["pdf_file"] == "zeta.pdf"
+    assert data["found"] is True and data["sources"][0]["scheme_ids"] == ["test-zeta"]
 
 
 def test_nothing_needs_the_old_meaning_search(built):
@@ -530,6 +531,60 @@ def test_nothing_needs_the_old_meaning_search(built):
 def test_rest_of_the_page_is_sent_when_there_is_room(built):
     gem = FakeAI([{"answer": "", "passage_ids": [], "found": False}])
     ask(client(built, gem), "What about 0?")  # only the first passage of page 3 has a lone 0
-    sent = re.findall(r'<passage id="P\d" scheme="[^"]+" page="(\d+)"', gem.prompts[0])
-    assert len(sent) > 1 and set(sent) == {"3"}
+    sent = re.findall(r'<passage id="P\d"', gem.prompts[0])
+    assert len(sent) > 1
     assert "Sentence 39" in gem.prompts[0]  # the end of the page came along
+
+
+# ---------------------------------------------------------------- no page numbers
+
+def test_page_numbers_are_never_sent_to_the_ai():
+    p = rag.Passage("x-p7-1", "x.pdf", 7, "Pays Rs. 500.")
+    assert "page" not in build_prompt("Amount?", {"P1": (p, "X")})
+    assert "x-p7-1" not in build_prompt("Amount?", {"P1": (p, "X")})
+
+
+@pytest.mark.parametrize("answer, ok", [
+    ("Pays Rs. 500 (page 7).", False),
+    ("See p. 7: it pays Rs. 500.", False),
+    ("Pages 2 to 3 say it pays Rs. 500.", False),
+    ("It pays Rs. 500 p.a.", True),
+    ("It pays Rs. 500.", True),
+])
+def test_answers_mentioning_a_page_are_rejected(answer, ok):
+    p = rag.Passage("x-p1-1", "x.pdf", 1, "Pays Rs. 500 to 7 students.")
+    problem = check_reply(ChatReply(answer=answer, passage_ids=["P1"], found=True), {"P1": (p, "X")})
+    assert (problem == "") is ok
+
+
+def test_answer_that_keeps_citing_a_page_gets_couldnt_find(built):
+    bad = cite("not more than", "The limit is Rs. 3,50,000 (page 2).")
+    gem = FakeAI([bad, bad])
+    data = ask(client(built, gem), "TEST Alpha family income limit?").json()
+    assert data["found"] is False and "page number" in gem.prompts[1]
+
+
+def test_responses_never_contain_page_numbers(built):
+    gem = FakeAI([cite("up to Rs. 2 lakh", "Family income must be up to Rs. 2 lakh a year.")])
+    for c in (client(built, gem), client(built, factory=never_called, mode="passages")):
+        body = ask(c, "TEST Zeta family income limit?").json()
+        assert body["found"] is True
+        for src in body["sources"]:
+            assert "page" not in src and "id" not in src and "pdf_file" not in src
+        assert all("pdf_page" not in x for x in body["conflicts"])
+
+
+def test_pdf_page_footers_are_cut_and_nothing_else():
+    text = "Page 4 of 8 8.0 RENEWALS: renewed each year. page 5 of 8 Pays Rs. 500 on page 3."
+    assert rag.without_page_footers(text) == "8.0 RENEWALS: renewed each year. Pays Rs. 500 on page 3."
+    assert rag.without_page_footers("Pays Rs. 500.") == "Pays Rs. 500."
+
+
+def test_footers_are_not_shown_or_sent(built, monkeypatch):
+    p = rag.Passage("x-p4-1", "x.pdf", 4, "Page 4 of 8 Pays Rs. 500.")
+    assert "Page 4 of 8" not in build_prompt("Amount?", {"P1": (p, "X")})
+    monkeypatch.setattr(Index, "passages", lambda self, ids: {
+        i: rag.Passage(i, "alpha.pdf", 2, "Page 2 of 3 Eligibility: family income not more than Rs. 3,50,000 per annum.")
+        for i in ids})
+    data = ask(client(built, factory=never_called, mode="passages"), "TEST Alpha family income limit?").json()
+    assert data["sources"] and all("Page 2 of 3" not in s["text"] for s in data["sources"])
