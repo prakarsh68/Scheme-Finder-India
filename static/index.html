@@ -14,17 +14,95 @@
   </div>
 
   <header class="site-header">
-    <h1>Scheme Finder India</h1>
-    <p class="tagline">Find government scholarships for students, by home state.</p>
-    <p class="not-official">A student project, not a government website.</p>
+    <div class="header-inner">
+      <div class="brand">
+        <h1>Scheme Finder India</h1>
+        <p class="tagline">Find government scholarships for students, by home state.</p>
+      </div>
+      <button type="button" id="details-toggle" class="details-toggle" aria-expanded="false" aria-controls="details-panel">
+        <span class="details-toggle-text">Your details</span>
+        <span id="details-count" class="details-count">optional</span>
+        <span class="chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="header-end">
+        <p class="not-official">A student project, not a government website.</p>
+        <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false">
+          <span class="theme-icon" aria-hidden="true">☾</span> <span id="theme-label">Dark theme</span>
+        </button>
+      </div>
+    </div>
+
+    <section id="details-panel" class="details-panel" aria-label="Your details" hidden>
+      <form id="details-form" novalidate>
+        <div class="form-row">
+          <div class="field">
+            <label for="d-education">Studying in</label>
+            <select id="d-education" name="education"><option value="">Not given</option></select>
+          </div>
+          <div class="field">
+            <label for="d-category">Category</label>
+            <select id="d-category" name="category"><option value="">Not given</option></select>
+          </div>
+          <div class="field">
+            <label for="d-gender">Gender</label>
+            <select id="d-gender" name="gender"><option value="">Not given</option></select>
+          </div>
+          <div class="field">
+            <label for="d-income">Family income (₹ a year)</label>
+            <input id="d-income" name="income" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 2,00,000">
+          </div>
+          <div class="field narrow">
+            <label for="d-age">Age (years)</label>
+            <input id="d-age" name="age" type="text" inputmode="numeric" autocomplete="off">
+          </div>
+          <div class="field narrow">
+            <label for="d-marks">Marks in last exam (%)</label>
+            <input id="d-marks" name="marks" type="text" inputmode="decimal" autocomplete="off">
+          </div>
+          <div class="field narrow">
+            <label for="d-disability">Disability</label>
+            <select id="d-disability" name="disability">
+              <option value="">Not given</option><option value="yes">Yes</option><option value="no">No</option>
+            </select>
+          </div>
+          <div class="field narrow">
+            <label for="d-minority">Minority community</label>
+            <select id="d-minority" name="minority">
+              <option value="">Not given</option><option value="yes">Yes</option><option value="no">No</option>
+            </select>
+          </div>
+        </div>
+        <div class="details-foot">
+          <p class="muted">All optional. Used only to sort the schemes on this page. Not saved, and never sent to
+            the AI chat. We never ask for your name, phone, Aadhaar or bank details.</p>
+          <p id="details-error" class="notice" role="alert" hidden></p>
+          <div class="buttons">
+            <button type="button" id="details-clear" class="secondary">Clear details</button>
+            <button type="submit" class="primary">Find my schemes</button>
+          </div>
+        </div>
+      </form>
+    </section>
+    <div class="header-stripe" aria-hidden="true"></div>
   </header>
 
   <main class="layout">
-    <div class="left-col">
     <section class="panel" id="state-panel" aria-labelledby="state-heading">
-      <h2 id="state-heading">Choose your home state</h2>
+      <div class="panel-head">
+        <h2 id="state-heading">Choose your home state</h2>
+        <div class="field">
+          <label for="state-select" class="sr-only">Pick from a list</label>
+          <select id="state-select">
+            <option value="">Or pick from a list</option>
+          </select>
+        </div>
+      </div>
       <div id="map" class="map"><!-- MAP --></div>
       <p id="map-notice" class="notice" role="status" hidden></p>
+      <div id="state-bar" class="state-bar" hidden>
+        <p id="state-summary" class="state-summary" aria-live="polite"></p>
+        <button type="button" id="show-schemes" class="primary">Show schemes</button>
+      </div>
       <p class="map-credit">
         Map: Rajeshodayanchal at Malayalam Wikipedia, via
         <a href="https://commons.wikimedia.org/wiki/File:India-map-en.svg" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a>,
@@ -32,82 +110,67 @@
         Modified: names updated, territories merged, clickable areas added.
         Simplified map; Jammu and Kashmir and Ladakh are shown as one shape.
       </p>
-      <div class="field">
-        <label for="state-select">Or pick from a list</label>
-        <select id="state-select">
-          <option value="">Select a state or territory</option>
-        </select>
-      </div>
     </section>
 
-    <section class="panel" id="details-panel" aria-labelledby="details-heading">
+    <section class="panel" id="chat-panel" aria-labelledby="chat-heading">
       <div class="panel-head">
-        <h2 id="details-heading">Your details</h2>
-        <span class="muted">all optional</span>
+        <h2 id="chat-heading">Ask about these schemes</h2>
+        <p class="notice tight">Don't type personal details here.</p>
       </div>
-      <form id="details-form" novalidate>
-        <div class="field">
-          <label for="d-education">Studying in</label>
-          <select id="d-education" name="education"><option value="">Not given</option></select>
+      <div id="chat-log" class="chat-log">
+        <div id="chat-welcome" class="chat-welcome">
+          <p class="welcome-title">Ask a question about the scholarships for your state.</p>
+          <p id="chat-about" class="muted">Answers come only from the official guideline PDFs of the
+            checked schemes for your state, with the scheme and its official link. Your question is sent to the Groq
+            AI service to write the answer. This site does not save it. Your details are never sent.</p>
+          <div class="examples" aria-label="Example questions">
+            <button type="button" class="chip example">What documents do I need?</button>
+            <button type="button" class="chip example">What is the income limit?</button>
+            <button type="button" class="chip example">Who can apply?</button>
+            <button type="button" class="chip example">How much is the scholarship?</button>
+          </div>
         </div>
-        <div class="field">
-          <label for="d-category">Category</label>
-          <select id="d-category" name="category"><option value="">Not given</option></select>
-        </div>
-        <div class="field">
-          <label for="d-gender">Gender</label>
-          <select id="d-gender" name="gender"><option value="">Not given</option></select>
-        </div>
-        <div class="field">
-          <label for="d-income">Family income (₹ a year)</label>
-          <input id="d-income" name="income" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 2,00,000">
-        </div>
-        <div class="field">
-          <label for="d-age">Age (years)</label>
-          <input id="d-age" name="age" type="text" inputmode="numeric" autocomplete="off">
-        </div>
-        <div class="field">
-          <label for="d-marks">Marks in last exam (%)</label>
-          <input id="d-marks" name="marks" type="text" inputmode="decimal" autocomplete="off">
-        </div>
-        <div class="field">
-          <label for="d-disability">Disability</label>
-          <select id="d-disability" name="disability">
-            <option value="">Not given</option><option value="yes">Yes</option><option value="no">No</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="d-minority">Minority community</label>
-          <select id="d-minority" name="minority">
-            <option value="">Not given</option><option value="yes">Yes</option><option value="no">No</option>
-          </select>
-        </div>
-        <p id="details-error" class="notice" role="alert" hidden></p>
-        <div class="buttons">
-          <button type="submit" class="primary">Find my schemes</button>
-          <button type="button" id="details-clear" class="secondary">Clear details</button>
-        </div>
-        <p class="muted small">Used only to sort the list on this page. Not saved, and never sent to the AI chat.
-          We never ask for your name, phone, Aadhaar or bank details.</p>
+      </div>
+      <p id="chat-status" class="muted small" role="status" aria-live="polite"></p>
+      <p id="chat-scope" class="chat-scope" hidden>
+        <span id="chat-scope-text"></span>
+        <button type="button" id="chat-scope-clear" class="link-button">Ask about all schemes instead</button>
+      </p>
+      <form id="chat-form" class="chat-form" novalidate>
+        <label for="chat-question" class="sr-only">Your question</label>
+        <textarea id="chat-question" rows="2" maxlength="500" autocomplete="off"
+                  placeholder="For example: What documents do I need?"></textarea>
+        <button type="submit" id="chat-send" class="primary">Ask</button>
       </form>
     </section>
-    </div>
+  </main>
 
-    <div class="right-col">
-    <section class="panel" id="schemes-panel" aria-labelledby="schemes-heading">
-      <div class="panel-head">
+  <footer class="site-footer">
+    <p>Scheme Finder India is a student project, not a government website.
+       Always confirm details on the official page. The department makes the final decision.</p>
+  </footer>
+
+  <dialog id="schemes" class="schemes-dialog" aria-labelledby="schemes-heading">
+    <div class="dialog-head">
+      <div>
         <h2 id="schemes-heading">Schemes</h2>
-        <span id="schemes-scope" class="muted"></span>
+        <p id="schemes-scope" class="muted small"></p>
       </div>
+      <button type="button" id="schemes-close" class="close" aria-label="Close">×</button>
+    </div>
+    <div class="schemes-body">
       <p id="state-note" class="notice" hidden></p>
-
-      <div id="filters" class="filters" hidden>
-        <fieldset class="level-filter">
-          <legend>Show</legend>
-          <label><input type="radio" name="level" value="all" checked> All</label>
-          <label><input type="radio" name="level" value="central"> Central</label>
-          <label><input type="radio" name="level" value="state"> State</label>
+      <div id="filters" class="toolbar">
+        <fieldset class="segmented">
+          <legend class="sr-only">Show</legend>
+          <label><input type="radio" name="level" value="all" checked><span>All schemes</span></label>
+          <label><input type="radio" name="level" value="central"><span>Central</span></label>
+          <label><input type="radio" name="level" value="state"><span>State</span></label>
         </fieldset>
+        <div class="search">
+          <label for="scheme-search" class="sr-only">Search schemes by name</label>
+          <input id="scheme-search" type="search" autocomplete="off" placeholder="Search schemes by name">
+        </div>
         <div class="field inline">
           <label for="edu-filter">Education level</label>
           <select id="edu-filter">
@@ -115,43 +178,23 @@
           </select>
         </div>
       </div>
-
-      <p id="schemes-count" class="muted" aria-live="polite"></p>
+      <p id="details-hint" class="hint">
+        <button type="button" id="details-hint-open" class="link-button">Add your details</button>
+        to see which schemes are a likely match.
+      </p>
+      <div id="match-tabs" class="tabs" role="tablist" aria-label="Match results" hidden></div>
       <p id="match-note" class="muted small" hidden>"Likely match" means the details you gave fit the rules
         we have. It is not a decision: the department decides who receives a scheme.</p>
-      <ul id="scheme-list" class="scheme-list"></ul>
-      <div id="match-results" hidden></div>
-      <p id="schemes-empty" class="empty">Choose a state to see its schemes.</p>
-    </section>
-
-    <section class="panel" id="chat-panel" aria-labelledby="chat-heading">
-      <h2 id="chat-heading">Ask about these schemes</h2>
-      <p class="notice">Don't type personal details here.</p>
-      <p id="chat-about" class="muted small">Answers come only from the official guideline PDFs of the
-        checked schemes for your state, with the scheme and its official link. Your question is sent to the Groq
-        AI service to write the answer. This site does not save it. Your details above are never sent.</p>
-      <p id="chat-scope" class="chat-scope" hidden>
-        <span id="chat-scope-text"></span>
-        <button type="button" id="chat-scope-clear" class="link-button">Ask about all schemes instead</button>
-      </p>
-      <form id="chat-form" novalidate>
-        <label for="chat-question">Your question</label>
-        <textarea id="chat-question" rows="2" maxlength="500" autocomplete="off"
-                  placeholder="For example: What documents do I need?"></textarea>
-        <div class="buttons">
-          <button type="submit" id="chat-send" class="primary">Ask</button>
+      <p id="schemes-count" class="muted small" aria-live="polite"></p>
+      <div class="schemes-scroll">
+        <div id="scheme-list" class="scheme-groups"></div>
+        <div id="match-results" role="tabpanel" hidden></div>
+        <div id="schemes-empty" class="empty-state" hidden>
+          <p class="empty-title"></p>
         </div>
-      </form>
-      <p id="chat-status" class="muted small" role="status" aria-live="polite"></p>
-      <div id="chat-log" class="chat-log"></div>
-    </section>
+      </div>
     </div>
-  </main>
-
-  <footer class="site-footer">
-    <p>Scheme Finder India is a student project, not a government website.
-       Always confirm details on the official page. The department makes the final decision.</p>
-  </footer>
+  </dialog>
 
   <dialog id="detail" aria-labelledby="detail-title">
     <div class="dialog-head">
