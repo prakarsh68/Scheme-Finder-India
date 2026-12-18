@@ -18,7 +18,7 @@ TODAY = date(2026, 12, 17)
 BASE = {
     "id": "sample-test", "group": "", "name": "SAMPLE Test", "department": "SAMPLE Dept",
     "level": "central", "states": "ALL", "summary": "s", "benefit": "b",
-    "education": "ug", "categories": "any", "gender": "any", "income_max": "250000",
+    "education": "ug", "categories": "any", "gender": "any", "income_min": "any", "income_max": "250000",
     "age_min": "any", "age_max": "any", "marks_min": "60", "disability": "any",
     "minority": "any", "other_rules": "", "documents": "Income certificate",
     "opens": "2026-10-01", "deadline": "2027-01-31", "academic_year": "2026-27",
@@ -118,6 +118,7 @@ def test_there_are_36_states_and_territories():
 
 @pytest.mark.parametrize("col, raw, expected", [
     ("income_max", "any", ANY), ("income_max", "", None), ("income_max", "250000", 250000),
+    ("income_min", "any", ANY), ("income_min", "", None), ("income_min", "250000", 250000),
     ("age_min", "any", ANY), ("age_min", "", None), ("age_min", "0", 0),
     ("marks_min", "any", ANY), ("marks_min", "", None), ("marks_min", "55.5", 55.5),
     ("education", "any", ANY), ("education", "", None), ("education", "ug|pg", ("ug", "pg")),
@@ -185,13 +186,18 @@ def test_wrong_value_is_rejected_with_row_and_column(tmp_path, col, raw, words):
 
 
 @pytest.mark.parametrize("col", [
-    "name", "department", "level", "states", "summary", "benefit",
+    "name", "level", "states", "summary", "benefit",
     "official_url", "last_checked", "checked_by",
 ])
 @pytest.mark.parametrize("status", ["verified", "closed"])
 def test_published_rows_need_core_columns(tmp_path, col, status):
     issues = issues_for(tmp_path, row(**{col: "", "status": status}))
     assert [(i.column, "must be filled in" in i.message) for i in issues] == [(col, True)]
+
+
+@pytest.mark.parametrize("status", ["verified", "closed"])
+def test_published_rows_may_leave_department_blank(tmp_path, status):
+    assert issues_for(tmp_path, row(department="", status=status)) == []
 
 
 def test_draft_rows_may_be_mostly_blank(tmp_path):
@@ -321,3 +327,14 @@ def test_non_utf8_file(tmp_path):
 def test_missing_file(tmp_path):
     _, issues = validate_file(tmp_path / "nope.csv", today=TODAY)
     assert "file not found" in str(issues[0])
+
+
+def test_income_min_above_income_max_is_refused(tmp_path):
+    issues = issues_for(tmp_path, row(income_min="500000", income_max="250000"))
+    assert [i.column for i in issues] == ["income_max"]
+    assert "lower than income_min" in issues[0].message
+
+
+def test_income_min_rejects_commas(tmp_path):
+    issues = issues_for(tmp_path, row(income_min="2,50,000"))
+    assert [i.column for i in issues] == ["income_min"]

@@ -20,7 +20,7 @@ TODAY = date(2026, 12, 17)
 OPEN = Scheme(
     line=2, id="sample-x", group="sample-x", name="SAMPLE X", department="SAMPLE Dept",
     level="central", states="ALL", summary="s", benefit="b",
-    education=ANY, categories=ANY, gender=ANY, income_max=ANY, age_min=ANY, age_max=ANY,
+    education=ANY, categories=ANY, gender=ANY, income_min=ANY, income_max=ANY, age_min=ANY, age_max=ANY,
     marks_min=ANY, disability=ANY, minority=ANY, other_rules="", documents=(),
     opens=None, deadline=date(2027, 1, 31), academic_year="2026-27",
     official_url="https://example.org/x", pdf_file="", source_pages=(),
@@ -55,6 +55,41 @@ def test_income_any_passes_even_if_skipped():
 def test_income_blank_is_unknown_even_with_income():
     o, reason, _ = outcome("income", {"income_max": None}, income=100)
     assert o == "unknown" and "official page" in reason.text
+
+
+# income_min (lower limit), e.g. a scheme for incomes from 2.5 lakh to 10 lakh
+@pytest.mark.parametrize("income, expected", [
+    (249999, "fail"),      # one below the lower limit
+    (250000, "pass"),      # exactly at the lower limit: inclusive
+    (1000000, "pass"),     # exactly at the upper limit
+    (1000001, "fail"),     # one above the upper limit
+    (None, "unknown"),     # skipped
+])
+def test_income_between_two_limits(income, expected):
+    assert outcome("income", {"income_min": 250000, "income_max": 1000000}, income=income)[0] == expected
+
+
+def test_income_below_minimum_says_so():
+    o, reason, result = outcome("income", {"income_min": 250000, "income_max": 1000000}, income=249999)
+    assert result == "not_match" and "below the minimum of ₹2,50,000" in reason.text
+    assert reason.columns == ("income_min", "income_max")
+
+
+def test_income_min_only():
+    assert outcome("income", {"income_min": 250000}, income=300000)[0] == "pass"
+    assert outcome("income", {"income_min": 250000}, income=200000)[0] == "fail"
+
+
+def test_income_min_blank_is_unknown_not_any():
+    o, reason, result = outcome("income", {"income_min": None, "income_max": 1000000}, income=300000)
+    assert o == "unknown" and result == "need_details" and "Lowest income" in reason.text
+    # but income above the known upper limit still fails
+    assert outcome("income", {"income_min": None, "income_max": 1000000}, income=1000001)[0] == "fail"
+
+
+def test_income_min_any_keeps_the_old_wording():
+    o, reason, _ = outcome("income", {"income_min": ANY, "income_max": 250000}, income=100000)
+    assert o == "pass" and reason.text == "Family income ₹1,00,000 is within the limit of ₹2,50,000."
 
 
 @pytest.mark.parametrize("age, expected", [

@@ -89,6 +89,7 @@ def test_detail_keeps_any_and_blank_apart(client):
     assert s["gender"] == "any" and s["marks_min"] == "any"
     m = client.get("/api/schemes/sample-central-merit").json()
     assert m["education"] == ["ug", "pg"] and m["income_max"] == 450000
+    assert m["income_min"] == "any"
     assert m["documents"] == ["Income certificate", "Last marksheet", "Admission proof"]
     assert "source_pages" not in m  # page numbers are never shown
     assert m["other_rules"].startswith("Must be in the top 20 percentile")
@@ -164,3 +165,62 @@ def test_page_and_security_headers(client):
     assert "not a government website" in res.text
     assert "default-src 'self'" in res.headers["content-security-policy"]
     assert res.headers["x-content-type-options"] == "nosniff"
+
+
+# Two profiles for a lower income limit, like the Karnataka Fee Reimbursement band
+# (">= Rs. 2.5 lakhs to <=Rs. 10 lakhs"). The real KA row is a draft, so an invented,
+# verified SAMPLE row with the same band is used here; every other rule is "any".
+KA_BAND = {c: "" for c in COLUMNS} | {
+    "id": "sample-ka-income-band", "name": "SAMPLE KA Income Band", "department": "SAMPLE Dept",
+    "level": "state", "states": "KA", "summary": "s", "benefit": "b",
+    "education": "any", "categories": "any", "gender": "any",
+    "income_min": "250000", "income_max": "1000000", "age_min": "any", "age_max": "any",
+    "marks_min": "any", "disability": "any", "minority": "any",
+    "official_url": "https://example.org/ka", "last_checked": "2026-12-01", "checked_by": "PA",
+    "status": "verified",
+}
+
+
+@pytest.mark.parametrize("income, expected", [
+    (249999, "not_match"),     # profile: just below Rs. 2.5 lakh
+    (250000, "likely_match"),  # profile: exactly Rs. 2.5 lakh (the lower limit is inclusive)
+])
+def test_income_min_profiles(tmp_path, income, expected):
+    p = tmp_path / "ka.csv"
+    p.write_text(",".join(COLUMNS) + "\n" + ",".join(KA_BAND[c] for c in COLUMNS) + "\n", encoding="utf-8")
+    c = TestClient(create_app(mode="sample", csv_path=p, today=lambda: TODAY))
+    groups = c.post("/api/match", json={"state": "KA", "details": {"income": income}}).json()["groups"]
+    found = {g: [s["id"] for s in items] for g, items in groups.items()}
+    assert found[expected] == ["sample-ka-income-band"]
+
+
+# ---------------------------------------------------------------- SHOW_DRAFTS review setting
+
+def test_drafts_hidden_by_default(client):
+    ids = {s["id"] for s in client.get("/api/schemes?state=JH").json()["schemes"]}
+    assert "sample-jh-draft" not in ids
+    assert client.get("/api/schemes/sample-jh-draft").status_code == 404
+
+
+@pytest.mark.parametrize("env, shown", [("1", True), ("0", False), ("", False), ("yes", False)])
+def test_show_drafts_setting_from_env(monkeypatch, env, shown):
+    monkeypatch.setenv("SHOW_DRAFTS", env)
+    c = TestClient(create_app(mode="sample", csv_path=SAMPLE, today=lambda: TODAY))
+    ids = {s["id"] for s in c.get("/api/schemes?state=JH").json()["schemes"]}
+    assert ("sample-jh-draft" in ids) == shown
+
+
+def test_shown_drafts_carry_their_status():
+    c = TestClient(create_app(mode="sample", csv_path=SAMPLE, today=lambda: TODAY, show_drafts=True))
+    by_id = {s["id"]: s for s in c.get("/api/schemes?state=JH").json()["schemes"]}
+    assert by_id["sample-jh-draft"]["status"] == "draft"
+    assert all(s["status"] == "verified" for i, s in by_id.items() if i != "sample-jh-draft")
+    d = c.get("/api/schemes/sample-jh-draft").json()
+    assert d["status"] == "draft"
+    assert d["out_of_date"] is False  # a draft has no check date
+
+
+def test_shown_drafts_are_never_sent_to_the_chat():
+    c = TestClient(create_app(mode="sample", csv_path=SAMPLE, today=lambda: TODAY, show_drafts=True))
+    r = c.post("/api/chat", json={"state": "JH", "question": "Who can apply?", "scheme_id": "sample-jh-draft"})
+    assert r.status_code == 404

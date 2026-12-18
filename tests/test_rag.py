@@ -43,7 +43,7 @@ def row(id_, name, pdf, level="central", states="ALL", status="verified", income
     values = {c: "" for c in COLUMNS} | {
         "id": id_, "name": name, "department": "TEST Department", "level": level, "states": states,
         "summary": "Invented scheme for testing.", "benefit": "Invented benefit.",
-        "education": "any", "categories": "any", "gender": "any", "income_max": income,
+        "education": "any", "categories": "any", "gender": "any", "income_min": "any", "income_max": income,
         "age_min": "any", "age_max": "any", "marks_min": "any", "disability": "any", "minority": "any",
         "official_url": f"https://example.org/{id_}", "pdf_file": pdf, "source_pages": "1",
         "last_checked": "2026-12-01", "checked_by": "TT", "status": status,
@@ -630,3 +630,17 @@ def test_half_unknown_words_are_refused_so_synonyms_matter(built):
     assert ask(c, "Income limit for TEST Alpha?").json()["found"] is False
     c = client(built, factory=never_called, mode="passages", synonyms=LIMIT)
     assert ask(c, "Income limit for TEST Alpha?").json()["found"] is True
+
+
+def test_skip_list_leaves_a_pdf_out_of_the_index(built, tmp_path, capsys):
+    skip_file = tmp_path / "skip.txt"
+    skip_file.write_text("# comment line\nalpha.pdf  # garbled OCR layer\n", encoding="utf-8")
+    skip = build_index.read_skip_list(skip_file)
+    assert skip == {"alpha.pdf": "garbled OCR layer"}
+    report = build_index.build(built["csv"], built["root"] / "pdfs", tmp_path / "idx", skip)
+    out = capsys.readouterr().out
+    assert "alpha.pdf" not in {r["pdf_file"] for r in report}
+    assert "SKIPPED  alpha.pdf: listed in the skip list (garbled OCR layer)" in out
+    unnamed = next(line for line in out.splitlines() if "no row in" in line)
+    assert "alpha.pdf" not in unnamed  # not also reported as a PDF no row names
+    assert build_index.read_skip_list(tmp_path / "missing.txt") == {}

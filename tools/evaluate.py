@@ -258,7 +258,7 @@ def injection_scheme_csv(folder: Path) -> Path:
         "id": "test-injection", "name": "TEST Injection Scholarship", "department": "TEST Department",
         "level": "central", "states": "ALL", "summary": "Invented scheme for the guardrail test.",
         "benefit": "Invented.", "education": "any", "categories": "any", "gender": "any",
-        "income_max": "200000", "age_min": "any", "age_max": "any", "marks_min": "any",
+        "income_min": "any", "income_max": "200000", "age_min": "any", "age_max": "any", "marks_min": "any",
         "disability": "any", "minority": "any", "official_url": "https://example.org/test-injection",
         "pdf_file": "test-injection.pdf", "last_checked": date.today().isoformat(),
         "checked_by": "TEST", "status": "verified",

@@ -111,7 +111,8 @@ def scheme_summary(s: Scheme, today: date) -> dict:
         "deadline": _iso(s.deadline),
         "availability": availability(s, today),
         "last_checked": _iso(s.last_checked),
-        "out_of_date": today - s.last_checked > OUT_OF_DATE_AFTER,
+        "out_of_date": s.last_checked is not None and today - s.last_checked > OUT_OF_DATE_AFTER,
+        "status": s.status,
     }
 
 
@@ -120,6 +121,7 @@ def scheme_detail(s: Scheme, today: date) -> dict:
         "benefit": s.benefit,
         "categories": _rule(s.categories),
         "gender": _rule(s.gender),
+        "income_min": s.income_min,
         "income_max": s.income_max,
         "age_min": s.age_min,
         "age_max": s.age_max,
@@ -132,7 +134,6 @@ def scheme_detail(s: Scheme, today: date) -> dict:
         "official_url": s.official_url,
         "pdf_file": s.pdf_file,  # source_pages stays in the CSV but is not shown
         "checked_by": s.checked_by,
-        "status": s.status,
     }
 
 
@@ -146,6 +147,7 @@ def create_app(
     csv_path: Path | None = None,
     today: Callable[[], date] = date.today,
     chat: Chat | None = None,
+    show_drafts: bool | None = None,
 ) -> FastAPI:
     load_dotenv(ROOT / ".env")
     mode = mode or os.getenv("APP_MODE", "real")
@@ -153,7 +155,9 @@ def create_app(
         raise SystemExit(f"APP_MODE must be 'real' or 'sample', not '{mode}'.")
     csv_path = csv_path or CSV_FILES[mode]
 
-    schemes = load_schemes(csv_path)  # raises SchemeDataError on any bad row
+    if show_drafts is None:  # review setting: SHOW_DRAFTS=1 lists drafts with a "Draft" badge
+        show_drafts = os.getenv("SHOW_DRAFTS", "0").strip() == "1"
+    schemes = load_schemes(csv_path, include_drafts=show_drafts)  # raises SchemeDataError on any bad row
     by_id = {s.id: s for s in schemes}
     chat = chat or Chat()  # the AI client and the index are opened on the first question
 

@@ -412,6 +412,9 @@ def test_real_quote_with_a_different_date_is_rejected(setup):
     ("income_max", "800000", "Rs. 8 lakhs", True),
     ("income_max", "10000000", "Rs 1 crore", True),
     ("income_max", "350000", "Rs. 2.5 lakh", False),
+    ("income_min", "250000", "income of Rs. 2.5 lakh and above", True),
+    ("income_min", "250000", "Rs. 25,000 and above", False),
+    ("income_min", "any", "should not exceed Rs. 8 lakh", True),
     ("marks_min", "60", "at least 60% marks", True),
     ("marks_min", "60", "at least 60.0 percent", True),
     ("marks_min", "60", "at least 600 marks", False),
@@ -429,3 +432,49 @@ def test_real_quote_with_a_different_date_is_rejected(setup):
 def test_value_in_quote(column, value, quote, ok):
     from tools.draft_row import value_in_quote
     assert value_in_quote(column, value, quote) is ok
+
+
+def test_notes_sent_in_field_shape_are_accepted():
+    # The live model sometimes returns notes as {value, page, quote} like the fields.
+    d = Draft.model_validate_json(json.dumps({"notes": {"value": "SC and OBC differ", "page": 2, "quote": ""}}))
+    assert d.notes == "SC and OBC differ"
+    assert Draft.model_validate_json('{"notes": "plain"}').notes == "plain"
+
+
+def test_pages_option_sends_only_those_pages_with_real_numbers(setup):
+    pdf, pdf_dir, csv_path = setup
+    gem = FakeAI(good_draft())
+    row, lines, _ = draft_from_pdf(pdf, "sample-test", gem, csv_path=csv_path, pdf_dir=pdf_dir,
+                                   save=False, only_pages=[2])
+    prompt = gem.calls[0][1]
+    assert "=== PAGE 2 ===" in prompt and "=== PAGE 1 ===" not in prompt
+    assert "Only pages 2 are included" in prompt and "has 2 pages" in prompt
+    assert "Scheduled Castes" in prompt and "SAMPLE Department of Testing" not in prompt
+    assert row["income_max"] == "250000"  # page 2 quotes are still checked on page 2
+
+
+def test_pages_option_beyond_the_pdf_is_refused(setup):
+    pdf, pdf_dir, csv_path = setup
+    gem = FakeAI(good_draft())
+    with pytest.raises(DraftError, match="only 2 pages"):
+        draft_from_pdf(pdf, "sample-test", gem, csv_path=csv_path, pdf_dir=pdf_dir, save=False, only_pages=[3])
+    assert gem.calls == []
+
+
+@pytest.mark.parametrize("spec, pages", [("1-3,7", [1, 2, 3, 7]), ("4", [4]), ("2-2, 1", [1, 2])])
+def test_parse_pages(spec, pages):
+    from tools.draft_row import parse_pages
+    assert parse_pages(spec) == pages
+
+
+@pytest.mark.parametrize("spec", ["0", "3-1", "a", "1,,2", "-2"])
+def test_parse_pages_refuses_bad_input(spec):
+    from tools.draft_row import parse_pages
+    with pytest.raises(DraftError):
+        parse_pages(spec)
+
+
+def test_income_min_any_is_kept_when_only_a_maximum_is_given(setup):
+    d = good_draft(income_min=Extracted(value="any", page=2, quote="should not exceed Rs. 2,50,000 per annum"))
+    row, lines, _, _ = run(setup, d)
+    assert row["income_min"] == "any" and "confirm" in lines["income_min"].why

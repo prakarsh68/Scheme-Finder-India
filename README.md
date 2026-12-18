@@ -70,7 +70,10 @@ python -m app.schemes data/schemes.csv
 Every problem is listed with its line, scheme id and column. In rule columns,
 `any` means the PDF sets no limit and a blank means unknown; they are never
 treated the same. Lists use `|` (e.g. `ug|pg`, `2|3`). Only `verified` and
-`closed` rows are shown in the app; `draft` rows never are. If one row is
+`closed` rows are shown in the app; `draft` rows are not, unless you set
+`SHOW_DRAFTS=1` in `.env` to review them: they are then listed and matched with a
+grey "Draft – not verified" badge (the chat still uses verified rows only).
+Restart the server after changing it, or after editing the CSV. If one row is
 invalid, the app refuses to load the file rather than loading part of it.
 
 Run the tests with `pytest`.
@@ -90,11 +93,17 @@ Run the tests with `pytest`.
    The tool blanks any value whose words are not on that page, whose number or
    date is not in those words, or that breaks the column rules. Values the PDF
    does not state stay blank. Add `--dry-run` to see the draft without saving.
+   For a long PDF, add `--pages 1-4,9` to send only those pages (Groq's free tier
+   allows few tokens a minute); page numbers stay the PDF's own.
    Scanned PDFs are refused. If income limits differ by category, make one row
    per category with the same `group`.
 3. Open the PDF and check every value in the new row of `data/schemes.csv`.
    Fill in what the PDF states but the draft missed; leave unknowns blank; use
    `any` only where the PDF clearly says there is no limit.
+   `income_min` is the lowest family income allowed (`250000` for a scheme only
+   for incomes of Rs. 2.5 lakh and above); use `any` when the PDF gives only a
+   highest income. Both income limits are inclusive: write the next rupee
+   (`250001`) if the PDF says "above".
    `marks_min` is a percentage (`60`), or a percentile such as `80th percentile`,
    which the app cannot check, so students are asked to check it themselves.
 4. Fill in `last_checked` (YYYY-MM-DD) and `checked_by` (your initials), then
@@ -112,6 +121,9 @@ python -m tools.build_index
 ```
 
 This builds a keyword index (SQLite FTS5), which needs no key and no internet.
+Scanned PDFs with no text layer are reported and left out. PDFs listed in
+`data/index_skip.txt` are left out on purpose (for example a scan whose embedded
+OCR text is garbled); the chat cannot answer from either.
 Groq offers no embedding models, so there is no meaning search: both the AI
 answers and the passages fallback find passages by keyword, with the synonyms
 below. A passage counts only if it holds at least half of the question's

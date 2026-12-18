@@ -1,0 +1,4 @@
+# PDFs that tools/build_index.py leaves out of the chat's search index on purpose.
+# One file name per line; text after # is the reason. The rows still exist; the
+# chat just cannot answer from these files.
+state-up-scholarship.pdf  # Hindi scan; its embedded text layer is garbled OCR, not official text

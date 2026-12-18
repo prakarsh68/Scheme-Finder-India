@@ -99,6 +99,9 @@ select {
   background: var(--accent-soft); color: var(--accent);
 }
 .badge.state { background: #ece6f6; color: #4b2b86; }
+.badge.draft { background: #e6e6e6; color: #444; }
+.badges { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+.draft-note { background: #eeeeee; color: #333; }
 .availability.open, .availability.upcoming { color: var(--accent); }
 .availability.closed { color: var(--closed); font-weight: 600; }
 .stale { color: var(--warn-ink); }

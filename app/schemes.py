@@ -23,7 +23,7 @@ ALL = "ALL"  # the scheme covers every state and territory
 
 COLUMNS = [
     "id", "group", "name", "department", "level", "states", "summary", "benefit",
-    "education", "categories", "gender", "income_max", "age_min", "age_max",
+    "education", "categories", "gender", "income_min", "income_max", "age_min", "age_max",
     "marks_min", "disability", "minority", "other_rules", "documents", "opens",
     "deadline", "academic_year", "official_url", "pdf_file", "source_pages",
     "last_checked", "checked_by", "status",
@@ -76,9 +76,10 @@ STATES = {
     "PY": ("Puducherry", "ut"),
 }
 
-# Columns that must be filled in once a row is verified or closed.
+# Columns that must be filled in once a row is verified or closed. A blank
+# department is allowed (some sources do not name one); the app shows "Not stated".
 REQUIRED_WHEN_PUBLISHED = (
-    "name", "department", "level", "states", "summary", "benefit",
+    "name", "level", "states", "summary", "benefit",
     "official_url", "last_checked", "checked_by",
 )
 
@@ -99,6 +100,7 @@ class Scheme:
     education: Rule
     categories: Rule
     gender: Rule
+    income_min: Rule
     income_max: Rule
     age_min: Rule
     age_max: Rule
@@ -273,6 +275,10 @@ def _parse_income(raw: str):
     return _parse_int(raw, "yearly income limit in rupees")
 
 
+def _parse_income_min(raw: str):
+    return _parse_int(raw, "lowest yearly income in rupees")
+
+
 def _parse_age(raw: str):
     return _parse_int(raw, "age in whole years", upper=100)
 
@@ -391,6 +397,7 @@ PARSERS = {
     "education": _choice_list(EDUCATION),
     "categories": _choice_list(CATEGORIES),
     "gender": _choice_list(GENDERS),
+    "income_min": _parse_income_min,
     "income_max": _parse_income,
     "age_min": _parse_age,
     "age_max": _parse_age,
@@ -430,6 +437,10 @@ def _check_row(values: dict, line: int, sid: str, today: date) -> list[Issue]:
     if values["level"] == "state" and values["states"] is not None:
         if values["states"] == ALL or len(values["states"]) != 1:
             add("states", "a state scheme must list exactly one state code, not 'ALL'.")
+
+    lo, hi = values["income_min"], values["income_max"]
+    if isinstance(lo, int) and isinstance(hi, int) and lo > hi:
+        add("income_max", f"income_max ({hi}) is lower than income_min ({lo}).")
 
     lo, hi = values["age_min"], values["age_max"]
     if isinstance(lo, int) and isinstance(hi, int) and lo > hi:
@@ -532,8 +543,9 @@ def validate_text(text: str, today: date | None = None) -> tuple[list[Scheme], l
     return schemes, issues
 
 
-def load_schemes(path: str | Path, today: date | None = None) -> list[Scheme]:
-    """Return the schemes users may see (verified and closed, never draft).
+def load_schemes(path: str | Path, today: date | None = None, include_drafts: bool = False) -> list[Scheme]:
+    """Return the schemes users may see: verified and closed, plus drafts only
+    when include_drafts is set (the SHOW_DRAFTS review setting).
 
     Raises SchemeDataError listing every problem if any row is invalid,
     drafts included, so a broken file is never half-loaded.
@@ -541,7 +553,7 @@ def load_schemes(path: str | Path, today: date | None = None) -> list[Scheme]:
     schemes, issues = validate_file(path, today)
     if issues:
         raise SchemeDataError(Path(path), issues)
-    return [s for s in schemes if s.status in VISIBLE_STATUSES]
+    return [s for s in schemes if include_drafts or s.status in VISIBLE_STATUSES]
 
 
 def main(argv: list[str]) -> int:

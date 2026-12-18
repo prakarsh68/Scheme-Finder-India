@@ -16,6 +16,7 @@ const CATEGORIES = {
 };
 const GENDERS = { female: "Female", male: "Male", transgender: "Transgender" };
 const UNKNOWN = "Not stated. Check the official page.";
+const DRAFT_LABEL = "Draft – not verified"; // drafts are shown only when SHOW_DRAFTS=1
 
 const $ = (id) => document.getElementById(id);
 // Details typed into the form live only in this page: never saved or put in the URL.
@@ -57,10 +58,12 @@ function fmtList(value, labels) {
   return value.map((v) => labels[v] || v).join(", ");
 }
 
-function fmtIncome(v) {
-  if (v === "any") return "No limit";
-  if (v === null) return UNKNOWN;
-  return `Family income up to ${fmtRupees(v)} a year`;
+function fmtIncome(min, max) {
+  if (min === "any" && max === "any") return "No limit";
+  if (min === "any") return max === null ? UNKNOWN : `Family income up to ${fmtRupees(max)} a year`;
+  const low = min === null ? "lowest income not stated" : `at least ${fmtRupees(min)}`;
+  const high = max === "any" ? "no upper limit" : max === null ? "upper limit not stated" : `at most ${fmtRupees(max)}`;
+  return `Family income ${low} and ${high} a year`;
 }
 
 function fmtAge(min, max) {
@@ -238,7 +241,9 @@ function schemeCard(s, extras = []) {
     { class: "scheme-card", dataset: { id: s.id } },
     el("div", { class: "card-top" },
       el("button", { type: "button", class: "card-name" }, s.name),
-      el("span", { class: `badge ${s.level}` }, levelLabel)),
+      el("span", { class: "badges" },
+        el("span", { class: `badge ${s.level}` }, levelLabel),
+        s.status === "draft" ? el("span", { class: "badge draft" }, DRAFT_LABEL) : null)),
     el("p", { class: "card-summary" }, s.summary),
     el("p", { class: "card-meta" }, status,
       s.out_of_date ? el("span", { class: "stale" }, "May be out of date") : null),
@@ -345,7 +350,7 @@ async function openDetail(id) {
     ["Education", fmtList(s.education, EDUCATION)],
     ["Category", fmtList(s.categories, CATEGORIES)],
     ["Gender", fmtList(s.gender, GENDERS)],
-    ["Income", fmtIncome(s.income_max)],
+    ["Income", fmtIncome(s.income_min, s.income_max)],
     ["Age", fmtAge(s.age_min, s.age_max)],
     ["Marks", fmtMarks(s.marks_min)],
     ["Disability", fmtGroup(s.disability, "Only for students with a disability")],
@@ -357,7 +362,8 @@ async function openDetail(id) {
   const body = $("detail-body");
   body.replaceChildren(); // el() skips empty parts; replaceChildren would print "null"
   body.append(el("div", {},
-    el("p", { class: "muted" }, s.department),
+    el("p", { class: "muted" }, s.department || "Department: Not stated"),
+    s.status === "draft" ? el("p", { class: "notice draft-note" }, `${DRAFT_LABEL}: not yet checked against the official PDF.`) : null,
     s.availability === "closed" ? el("p", { class: "notice closed-note" }, "This scheme is closed.") : null,
     el("h3", {}, "Benefit"),
     el("p", {}, s.benefit),
@@ -378,9 +384,13 @@ async function openDetail(id) {
       el("dt", {}, "Academic year"), el("dd", {}, s.academic_year || "Not stated")),
     el("h3", {}, "Source"),
     el("p", {},
-      el("a", { href: s.official_url, target: "_blank", rel: "noopener noreferrer" }, "Official page"),
+      s.official_url
+        ? el("a", { href: s.official_url, target: "_blank", rel: "noopener noreferrer" }, "Official page")
+        : "Official page not known",
       s.pdf_file ? ` · Guidelines PDF (${s.pdf_file})` : ""),
-    el("p", { class: "muted" }, `Checked on ${fmtDate(s.last_checked)} by ${s.checked_by}.`),
+    s.last_checked
+      ? el("p", { class: "muted" }, `Checked on ${fmtDate(s.last_checked)} by ${s.checked_by}.`)
+      : el("p", { class: "muted" }, "Not checked yet."),
     s.out_of_date
       ? el("p", { class: "notice" }, "May be out of date: checked more than 90 days ago. Confirm on the official page.")
       : null,

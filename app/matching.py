@@ -111,20 +111,32 @@ def _list_rule(rule, column, cell, value, labels, noun, ask) -> Reason:
     return Reason(rule, cols, FAIL, f"Only for: {allowed}. You chose {labels[value]}.")
 
 
-def _income(cell, income) -> Reason:
-    cols = ("income_max",)
-    if cell == ANY:
+def _income(lo, hi, income) -> Reason:
+    """Both limits are inclusive: income_min <= income <= income_max."""
+    cols = ("income_min", "income_max")
+    if lo == ANY and hi == ANY:
         return Reason("income", cols, PASS, "No income limit.", is_any=True)
-    if cell is None:
-        return Reason("income", cols, UNKNOWN, f"Income limit: {CHECK_OFFICIAL}")
-    if income is None:
-        return Reason("income", cols, UNKNOWN,
-                      f"Add your family income. The limit is {rupees(cell)} a year.")
-    if income <= cell:
+    if income is not None:
+        if isinstance(lo, int) and income < lo:
+            return Reason("income", cols, FAIL,
+                          f"Family income {rupees(income)} is below the minimum of {rupees(lo)}.")
+        if isinstance(hi, int) and income > hi:
+            return Reason("income", cols, FAIL,
+                          f"Family income {rupees(income)} is above the limit of {rupees(hi)}.")
+    if lo is None or hi is None:
+        what = ("Income limit" if lo is None and hi is None
+                else "Lowest income allowed" if lo is None else "Income limit")
+        return Reason("income", cols, UNKNOWN, f"{what}: {CHECK_OFFICIAL}")
+    if lo == ANY:  # only an upper limit, as most schemes have
+        if income is None:
+            return Reason("income", cols, UNKNOWN,
+                          f"Add your family income. The limit is {rupees(hi)} a year.")
         return Reason("income", cols, PASS,
-                      f"Family income {rupees(income)} is within the limit of {rupees(cell)}.")
-    return Reason("income", cols, FAIL,
-                  f"Family income {rupees(income)} is above the limit of {rupees(cell)}.")
+                      f"Family income {rupees(income)} is within the limit of {rupees(hi)}.")
+    limits = f"at least {rupees(lo)}" + (f" and at most {rupees(hi)}" if hi != ANY else "")
+    if income is None:
+        return Reason("income", cols, UNKNOWN, f"Add your family income. It must be {limits} a year.")
+    return Reason("income", cols, PASS, f"Family income {rupees(income)} is {limits}.")
 
 
 def _ordinal(n: int) -> str:
@@ -192,7 +204,7 @@ def check(s: Scheme, d: Details) -> SchemeResult:
                    "category", "Add your category."),
         _list_rule("gender", "gender", s.gender, d.gender, GENDER_LABELS,
                    "gender", "Add your gender."),
-        _income(s.income_max, d.income),
+        _income(s.income_min, s.income_max, d.income),
         _age(s.age_min, s.age_max, d.age),
         _marks(s.marks_min, d.marks),
         _group("disability", s.disability, d.disability, "have a disability"),

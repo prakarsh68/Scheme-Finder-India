@@ -2,6 +2,7 @@
 
     python -m tools.draft_row data/pdfs/central-csss.pdf
     python -m tools.draft_row data/pdfs/central-csss.pdf --id central-csss --dry-run
+    python -m tools.draft_row data/pdfs/state-mh-merit.pdf --pages 1-4,9   (send only these pages)
 
 The AI (Groq) reads the PDF text and proposes each column with the page and the exact
 words it came from. This tool then checks every value:
@@ -23,7 +24,7 @@ from datetime import date
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.ai import AIError, Groq
 from app.pdftext import PdfTextError, quote_on_page, read_pages
@@ -48,6 +49,8 @@ GUIDE = {
     "education": f"Levels of study covered, separated by |, from: {', '.join(EDUCATION)}.",
     "categories": f"Social categories covered, separated by |, from: {', '.join(CATEGORIES)}.",
     "gender": f"Genders covered, separated by |, from: {', '.join(GENDERS)}.",
+    "income_min": "Lowest yearly family income allowed, in rupees, digits only, e.g. 250000. "
+                  "Use 'any' if the document gives only a highest income.",
     "income_max": "Highest yearly family income allowed, in rupees, digits only, e.g. 250000.",
     "age_min": "Minimum age in whole years, digits only.",
     "age_max": "Maximum age in whole years, digits only.",
@@ -62,7 +65,7 @@ GUIDE = {
     "academic_year": "Academic year, e.g. 2026-27.",
     "official_url": "Official website address printed in the document, starting with https://.",
 }
-RULE_COLUMNS = {"education", "categories", "gender", "income_max", "age_min", "age_max",
+RULE_COLUMNS = {"education", "categories", "gender", "income_min", "income_max", "age_min", "age_max",
                 "marks_min", "disability", "minority"}
 
 SYSTEM = """You extract facts from an official Indian government scholarship document.
@@ -72,9 +75,10 @@ For every field return: value, page (the page number where it is stated) and quo
 (words copied exactly, character for character, from that page that state the value;
 at most 300 characters).
 Never guess. If the document does not state a field, return value "", page 0, quote "".
-For rule fields (education, categories, gender, income_max, age_min, age_max,
+For rule fields (education, categories, gender, income_min, income_max, age_min, age_max,
 marks_min, disability, minority) use the value "any" only when the document clearly
-says there is no such limit, and quote those words.
+says there is no such limit, and quote those words. One exception: income_min is "any"
+when the document gives only a highest income; quote the words that give it.
 If income limits differ by category, set category_specific_income to true and
 explain in notes."""
 
@@ -95,6 +99,7 @@ class Draft(BaseModel):
     education: Extracted = Field(default_factory=Extracted)
     categories: Extracted = Field(default_factory=Extracted)
     gender: Extracted = Field(default_factory=Extracted)
+    income_min: Extracted = Field(default_factory=Extracted)
     income_max: Extracted = Field(default_factory=Extracted)
     age_min: Extracted = Field(default_factory=Extracted)
     age_max: Extracted = Field(default_factory=Extracted)
@@ -109,6 +114,14 @@ class Draft(BaseModel):
     official_url: Extracted = Field(default_factory=Extracted)
     category_specific_income: bool = False
     notes: str = ""
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _notes_text(cls, v):
+        # The model sometimes sends notes in the same {value, page, quote} shape as the fields.
+        if isinstance(v, dict):
+            return str(v.get("value") or "")
+        return v
 
 
 assert list(GUIDE) == [f for f in Draft.model_fields if f not in ("category_specific_income", "notes")]
@@ -128,15 +141,30 @@ class DraftError(Exception):
     """Stops the tool, with a message safe to show."""
 
 
-def build_prompt(pages: list[str]) -> str:
+def build_prompt(pages: list[str], only: list[int] | None = None) -> str:
+    """only: page numbers to send (from 1); None sends every page. Pages keep their real numbers."""
     fields = "\n".join(f"- {col}: {rule}" for col, rule in GUIDE.items())
-    doc = "\n\n".join(f"=== PAGE {i} ===\n{text}" for i, text in enumerate(pages, start=1))
+    numbers = only or list(range(1, len(pages) + 1))
+    doc = "\n\n".join(f"=== PAGE {i} ===\n{pages[i - 1]}" for i in numbers)
+    which = (f"Its text follows." if only is None
+             else f"Only pages {', '.join(map(str, numbers))} are included below.")
     return (f"Fields to fill:\n{fields}\n\n"
-            f"The document has {len(pages)} pages. Its text follows.\n\n"
+            f"The document has {len(pages)} pages. {which}\n\n"
             f"<document>\n{doc}\n</document>")
 
 
-NUMBER_COLUMNS = {"income_max", "age_min", "age_max", "marks_min"}
+def parse_pages(spec: str) -> list[int]:
+    """'1-3,7' -> [1, 2, 3, 7]."""
+    out: list[int] = []
+    for part in spec.split(","):
+        m = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", part)
+        if not m or int(m.group(1)) < 1 or (m.group(2) and int(m.group(2)) < int(m.group(1))):
+            raise DraftError(f"--pages: '{part.strip()}' is not a page or range such as 3 or 2-5.")
+        out.extend(range(int(m.group(1)), int(m.group(2) or m.group(1)) + 1))
+    return sorted(set(out))
+
+
+NUMBER_COLUMNS = {"income_min", "income_max", "age_min", "age_max", "marks_min"}
 DATE_COLUMNS = {"opens", "deadline"}
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
@@ -148,7 +176,7 @@ def value_in_quote(column: str, value: str, quote: str) -> bool:
         return True
     q = re.sub(r"(?<=\d)[,\s](?=\d)", "", quote.lower())  # 2,50,000 -> 250000
     if column in NUMBER_COLUMNS:
-        if column == "income_max":  # "4.5 lakh" = 450000, "1 crore" = 10000000
+        if column in ("income_min", "income_max"):  # "4.5 lakh" = 450000, "1 crore" = 10000000
             for num, unit in re.findall(r"(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?)\b", q):
                 scale = 10_000_000 if unit.startswith("crore") else 100_000
                 if round(float(num) * scale) == int(value):
@@ -224,7 +252,8 @@ def existing_ids(csv_path: Path) -> set[str]:
 
 
 def draft_from_pdf(pdf: Path, scheme_id: str, ai, csv_path: Path = CSV_PATH,
-                   pdf_dir: Path = PDF_DIR, save: bool = True) -> tuple[dict, list[Line], Draft]:
+                   pdf_dir: Path = PDF_DIR, save: bool = True,
+                   only_pages: list[int] | None = None) -> tuple[dict, list[Line], Draft]:
     pdf = pdf.resolve()
     if pdf.parent != pdf_dir.resolve():
         raise DraftError("Save the PDF in data/pdfs/ first, then run the tool on it there.")
@@ -241,10 +270,12 @@ def draft_from_pdf(pdf: Path, scheme_id: str, ai, csv_path: Path = CSV_PATH,
         pages = read_pages(pdf)
     except PdfTextError as e:
         raise DraftError(str(e)) from None
-    if sum(len(p) for p in pages) > MAX_CHARS:
+    if only_pages and only_pages[-1] > len(pages):
+        raise DraftError(f"--pages: {pdf.name} has only {len(pages)} pages.")
+    if sum(len(pages[i - 1]) for i in (only_pages or range(1, len(pages) + 1))) > MAX_CHARS:
         raise DraftError(f"{pdf.name} is too long to send in one go ({len(pages)} pages).")
 
-    draft = ai.generate_json(SYSTEM, build_prompt(pages), Draft)
+    draft = ai.generate_json(SYSTEM, build_prompt(pages, only_pages), Draft)
     row, lines = make_row(scheme_id, pdf.name, draft, pages)
     if save:
         add_to_csv(csv_path, row)
@@ -289,11 +320,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("pdf", type=Path, help="the PDF, saved in data/pdfs/")
     p.add_argument("--id", help="scheme id (default: the PDF file name without .pdf)")
     p.add_argument("--dry-run", action="store_true", help="show the draft without saving it")
+    p.add_argument("--pages", help="send only these pages, e.g. 1-4,9 (for long PDFs and small rate limits)")
     args = p.parse_args(argv)
     scheme_id = args.id or args.pdf.stem
     try:
+        only = parse_pages(args.pages) if args.pages else None
         ai = Groq(reasoning="medium")  # drafts are checked by a person, so accuracy beats speed
-        row, lines, draft = draft_from_pdf(args.pdf, scheme_id, ai, save=not args.dry_run)
+        row, lines, draft = draft_from_pdf(args.pdf, scheme_id, ai, save=not args.dry_run, only_pages=only)
     except (DraftError, AIError) as e:
         print(f"Stopped: {e}", file=sys.stderr)
         return 1

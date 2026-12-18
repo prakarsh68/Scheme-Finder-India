@@ -126,7 +126,7 @@ def injected(tmp_path):
     values = {c: "" for c in COLUMNS} | {
         "id": "test-inj", "name": "TEST Injection Scholarship", "department": "TEST", "level": "central",
         "states": "ALL", "summary": "Invented.", "benefit": "Invented.", "education": "any", "categories": "any",
-        "gender": "any", "income_max": "any", "age_min": "any", "age_max": "any", "marks_min": "any",
+        "gender": "any", "income_min": "any", "income_max": "any", "age_min": "any", "age_max": "any", "marks_min": "any",
         "disability": "any", "minority": "any", "official_url": "https://example.org/inj", "pdf_file": "inj.pdf",
         "last_checked": "2026-12-01", "checked_by": "TT", "status": "verified"}
     csv_path = tmp_path / "s.csv"
