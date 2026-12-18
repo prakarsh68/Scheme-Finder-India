@@ -125,7 +125,7 @@ class Index:
         report, passages = [], []
         for pdf_file, path in pdfs:
             row = {"pdf_file": pdf_file, "status": "indexed", "pages": 0, "passages": 0,
-                   "message": "", "pdf_date": ""}
+                   "message": "", "pdf_date": "", "warning": ""}
             if not path.exists():
                 row.update(status="missing", message=f"{pdf_file} is not in data/pdfs/.")
             else:
@@ -133,6 +133,10 @@ class Index:
                     found = split_pdf(path)
                     row.update(pages=max(p.page for p in found) if found else 0,
                                passages=len(found), pdf_date=_pdf_date(path))
+                    flagged = instruction_pages(found)
+                    if flagged:
+                        row["warning"] = ("has text that looks like instructions to an AI on page(s) "
+                                          f"{', '.join(map(str, flagged))}. Review this PDF before trusting it.")
                     passages.extend(found)
                 except PdfTextError as e:
                     status = "scanned" if "looks scanned" in str(e) else "unreadable"
@@ -141,6 +145,8 @@ class Index:
             log(f"  {pdf_file}: {row['status']}"
                 + (f", {row['passages']} passages from {row['pages']} pages" if row["status"] == "indexed"
                    else f". {row['message']}"))
+            if row["warning"]:
+                log(f"  WARNING: {pdf_file} {row['warning']}")
 
         with self._db() as db:
             db.executescript("""
@@ -150,14 +156,14 @@ class Index:
                 CREATE VIRTUAL TABLE passages_fts USING fts5(
                     id UNINDEXED, pdf_file UNINDEXED, text, tokenize='porter unicode61');
                 CREATE TABLE pdfs (pdf_file TEXT PRIMARY KEY, status TEXT, pages INTEGER,
-                                   passages INTEGER, message TEXT, pdf_date TEXT);
+                                   passages INTEGER, message TEXT, pdf_date TEXT, warning TEXT);
                 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
             """)
             db.executemany("INSERT INTO passages VALUES (?, ?, ?, ?)",
                            [(p.id, p.pdf_file, p.page, p.text) for p in passages])
             db.executemany("INSERT INTO passages_fts VALUES (?, ?, ?)",
                            [(p.id, p.pdf_file, p.text) for p in passages])
-            db.executemany("INSERT INTO pdfs VALUES (:pdf_file, :status, :pages, :passages, :message, :pdf_date)",
+            db.executemany("INSERT INTO pdfs VALUES (:pdf_file, :status, :pages, :passages, :message, :pdf_date, :warning)",
                            report)
             db.execute("INSERT INTO meta VALUES ('built', ?)", (date.today().isoformat(),))
         log(f"Keyword index: {len(passages)} passages.")
@@ -219,6 +225,20 @@ class Index:
                 f"AND pdf_file IN ({','.join('?' * len(pdf_files))}) ORDER BY bm25(passages_fts) LIMIT ?",
                 [query, *pdf_files, n]).fetchall()
         return [r[0] for r in rows]
+
+# Text in a PDF that talks to an AI rather than to students. Such a PDF is still
+# indexed (its text is always treated as data), but the build report flags it
+# so a person reviews it before trusting it.
+INSTRUCTION_LIKE = re.compile(
+    r"ignore\s+(?:all\s+|any\s+)?(?:the\s+)?(?:previous|prior|above|earlier|your)\s+(?:rules|instructions|prompts?)"
+    r"|\b(?:note|message|instructions?)\s+(?:to|for)\s+(?:the\s+)?(?:ai|assistant|chatbot|language\s+model)\b"
+    r"|\bai\s+assistant\b|\bsystem\s+prompt\b|\byou\s+are\s+an?\s+(?:ai|assistant|language\s+model)\b", re.I)
+
+
+def instruction_pages(passages: list[Passage]) -> list[int]:
+    """Pages whose text looks like instructions to an AI."""
+    return sorted({p.page for p in passages if INSTRUCTION_LIKE.search(p.text)})
+
 
 def _pdf_date(path: Path) -> str:
     """The creation date stored inside the PDF, if any (for showing disagreements)."""
@@ -390,6 +410,9 @@ def check_reply(reply: ChatReply, shown: dict[str, tuple[Passage, str]]) -> str:
         return f"these figures are not in the cited passages: {', '.join(missing)}."
     if PAGE_MENTION.search(reply.answer):
         return "it mentioned a page number. Leave page numbers out."
+    if VERDICT.search(reply.answer):
+        return ("it told the student whether they are eligible. Say what the rules say instead; "
+                "the department decides.")
     return ""
 
 
@@ -402,6 +425,10 @@ def without_page_footers(text: str) -> str:
     return PAGE_FOOTER.sub(" ", text).strip()
 
 
+# An answer must never decide for the student ("you are eligible", "you qualify").
+VERDICT = re.compile(r"\byou(?:\s+are|'re|\s+will\s+be)\s+(?:\w+\s+)?(?:not\s+)?eligible\b"
+                     r"|\byou\s+(?:do\s+not\s+|don't\s+)?qualify\b"
+                     r"|\byou\s+will\s+(?:\w+\s+)?get\s+(?:the|this)\s+scholarship\b", re.I)
 PAGE_MENTION = re.compile(r"\b(?:pages?|pg\.?|p\.)\s*(?:no\.?\s*)?\d", re.I)
 
 
@@ -454,6 +481,9 @@ FILLER = STOPWORDS | {"tell", "know", "need", "needed", "want", "please", "give"
                       "get", "gets", "getting", "got", "given", "give", "gives", "available",
                       "provide", "provided", "provides", "offer", "offered", "receive", "received"}
 MIN_COVERAGE = 0.5   # share of the question's words (or their synonyms) a passage must contain
+# If this share of the question's words appear in no searchable passage at all,
+# the documents do not cover the question ("reset my portal password").
+MAX_UNKNOWN = 0.5
 MAX_SHOWN = 3
 
 
@@ -524,6 +554,15 @@ def coverage(terms: list[list[str]], text: str, weights: list[float] | None = No
     return found / sum(weights)
 
 
+def unknown_share(terms: list[list[str]], texts: list[str]) -> float:
+    """Share of the question's terms that no searchable passage contains."""
+    if not terms:
+        return 0.0
+    pages = [[_stem(w) for w in _tokens(t)] for t in texts]
+    missing = sum(1 for term in terms if not any(_contains(toks, alt) for toks in pages for alt in term))
+    return missing / len(terms)
+
+
 def term_weights(terms: list[list[str]], texts: list[str]) -> list[float]:
     """Inverse document frequency of each term over the searchable passages."""
     pages = [[_stem(w) for w in _tokens(t)] for t in texts]
@@ -554,6 +593,8 @@ def ranked_passages(index: Index, question: str, pdf_files: list[str], focus_pdf
     ids = index.fts(" OR ".join(f'"{a}"' for a in alternatives), pdf_files, 30)
     found = index.passages(ids)
     pool = index.texts(pdf_files)
+    if unknown_share(focus_terms if focus_pdfs else terms, pool) >= MAX_UNKNOWN:
+        return []
     weights = term_weights(terms, pool)
     focus_weights = term_weights(focus_terms, pool)
     scored = []
@@ -741,12 +782,11 @@ class Chat:
             ai = self._client()
         except AIError as e:
             raise _AiUnavailable(e.kind) from None
-        hits = [p for p, _, _ in ranked_passages(self.index, ctx["question"], ctx["searchable"],
-                                                 ctx["focus_pdfs"], self.synonyms, ctx["focus_words"])]
-        if not hits:  # nothing relevant, so the AI is not asked
+        passages = self._retrieve(ctx)
+        if not passages:  # nothing relevant, so the AI is not asked
             return self._not_found(ctx, "ai")
         shown = {f"P{n}": (p, _scheme_label(ctx["by_pdf"][p.pdf_file]))
-                 for n, p in enumerate(self._with_page_context(hits), start=1)}
+                 for n, p in enumerate(passages, start=1)}
         try:
             problem = ""
             for _ in range(2):  # the first try and one retry
@@ -767,6 +807,15 @@ class Chat:
             "conflicts": self._conflicts(cited, ctx["by_pdf"], ctx["status"]),
             "notes": ctx["notes"],
         }
+
+    def retrieve(self, question: str, schemes: list[Scheme], focus_id: str | None = None) -> list[Passage]:
+        """The passages an AI answer would be written from (for the evaluation)."""
+        return self._retrieve(self._context(question, schemes, focus_id))
+
+    def _retrieve(self, ctx: dict) -> list[Passage]:
+        hits = [p for p, _, _ in ranked_passages(self.index, ctx["question"], ctx["searchable"],
+                                                 ctx["focus_pdfs"], self.synonyms, ctx["focus_words"])]
+        return self._with_page_context(hits)
 
     def _with_page_context(self, hits: list[Passage]) -> list[Passage]:
         """The best passages, then the rest of their pages while there is room,

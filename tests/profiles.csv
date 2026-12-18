@@ -1,31 +1,31 @@
 id,state,education,category,gender,income,marks,age,disability,note,expected_likely,expected_details,expected_not
-p01,MH,ug,general,female,300000,92,19,no,"girl in BTech, low income",central-csss|central-aicte-pragati|central-aicte-swanath,,central-nmmss|central-aicte-saksham
-p02,KA,ug,obc,male,450000,88,20,no,income exactly at CSSS limit,central-csss|central-aicte-swanath,,central-nmmss|central-aicte-pragati|central-aicte-saksham
+p01,MH,ug,general,female,300000,92,19,no,"girl in BTech, low income",central-aicte-pragati|central-aicte-swanath,central-csss,central-nmmss|central-aicte-saksham
+p02,KA,ug,obc,male,450000,88,20,no,income exactly at CSSS limit,central-aicte-swanath,central-csss,central-nmmss|central-aicte-pragati|central-aicte-saksham
 p03,GJ,ug,sc,male,450001,85,19,no,income one rupee over CSSS limit,central-aicte-swanath,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham
 p04,WB,ug,general,female,800000,90,18,no,income exactly at AICTE limit,central-aicte-pragati|central-aicte-swanath,,central-csss|central-nmmss|central-aicte-saksham
 p05,JH,ug,st,female,800001,90,18,no,income one rupee over AICTE limit,,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
-p06,DL,ug,general,male,200000,75,20,yes,student with disability,central-csss|central-aicte-saksham|central-aicte-swanath,,central-nmmss|central-aicte-pragati
-p07,KL,ug,obc,female,250000,80,19,yes,girl with disability,central-csss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath,,central-nmmss
-p08,TN,pg,general,female,300000,70,23,no,postgraduate,central-csss,,central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
+p06,DL,ug,general,male,200000,75,20,yes,student with disability,central-aicte-saksham|central-aicte-swanath,central-csss,central-nmmss|central-aicte-pragati
+p07,KL,ug,obc,female,250000,80,19,yes,girl with disability,central-aicte-pragati|central-aicte-saksham|central-aicte-swanath,central-csss,central-nmmss
+p08,TN,pg,general,female,300000,70,23,no,postgraduate,,central-csss,central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
 p09,UP,pg,sc,male,600000,65,24,no,"postgraduate, income too high",,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
 p10,BR,class_9_10,sc,male,200000,60,14,no,"school student, low income",central-nmmss,,central-csss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
 p11,RJ,class_9_10,general,female,350000,55,14,no,exactly at NMMSS income and marks limits,central-nmmss,,central-csss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
 p12,MP,class_9_10,general,male,350001,70,14,no,one rupee over NMMSS income limit,,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
 p13,OD,class_9_10,obc,female,100000,54,14,no,marks just below NMMSS minimum,,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
 p14,AS,class_11_12,st,male,150000,80,16,no,Class 11 continuing student,central-nmmss,,central-csss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
-p15,PB,diploma,general,female,300000,80,17,no,"diploma student, degree schemes only",,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
+p15,PB,diploma,general,female,300000,80,17,no,"diploma student, degree schemes only",central-aicte-swanath,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham
 p16,HR,phd,general,male,200000,80,26,no,"PhD, no scheme covers it",,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
 p17,TG,class_1_8,general,female,100000,90,12,no,primary school,,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
-p18,AP,ug,general,,300000,85,19,no,gender not given,central-csss|central-aicte-swanath,central-aicte-pragati,central-nmmss|central-aicte-saksham
+p18,AP,ug,general,,300000,85,19,no,gender not given,central-aicte-swanath,central-csss|central-aicte-pragati,central-nmmss|central-aicte-saksham
 p19,LA,ug,st,female,,85,19,no,income not given,,central-csss|central-aicte-pragati|central-aicte-swanath,central-nmmss|central-aicte-saksham
 p20,JK,,,female,300000,85,19,no,education not given,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-swanath,central-aicte-saksham
 p21,GA,ug,general,male,900000,95,19,no,"high income, no match",,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
-p22,SK,ug,general,transgender,100000,80,19,no,transgender student,central-csss|central-aicte-swanath,,central-nmmss|central-aicte-pragati|central-aicte-saksham
-p23,CH,ug,ews,male,400000,78,20,no,EWS student,central-csss|central-aicte-swanath,,central-nmmss|central-aicte-pragati|central-aicte-saksham
+p22,SK,ug,general,transgender,100000,80,19,no,transgender student,central-aicte-swanath,central-csss,central-nmmss|central-aicte-pragati|central-aicte-saksham
+p23,CH,ug,ews,male,400000,78,20,no,EWS student,central-aicte-swanath,central-csss,central-nmmss|central-aicte-pragati|central-aicte-saksham
 p24,PY,class_9_10,sc,female,300000,,14,no,marks not given,,central-nmmss,central-csss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
 p25,AN,ug,st,male,500000,82,19,yes,"disability, income between limits",central-aicte-saksham|central-aicte-swanath,,central-csss|central-nmmss|central-aicte-pragati
-p26,DNHDD,pg,obc,female,450000,70,22,no,PG at CSSS income limit,central-csss,,central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
+p26,DNHDD,pg,obc,female,450000,70,22,no,PG at CSSS income limit,,central-csss,central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
 p27,ML,ug,general,female,500000,91,18,no,girl above CSSS but below AICTE limit,central-aicte-pragati|central-aicte-swanath,,central-csss|central-nmmss|central-aicte-saksham
-p28,MZ,ug,st,male,100000,60,21,,disability not given,central-csss|central-aicte-swanath,central-aicte-saksham,central-nmmss|central-aicte-pragati
+p28,MZ,ug,st,male,100000,60,21,,disability not given,central-aicte-swanath,central-csss|central-aicte-saksham,central-nmmss|central-aicte-pragati
 p29,NL,class_11_12,general,female,400000,85,16,no,"school, income over NMMSS limit",,,central-csss|central-nmmss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath
-p30,LD,ug,obc,female,0,88,18,yes,"zero income, girl with disability",central-csss|central-aicte-pragati|central-aicte-saksham|central-aicte-swanath,,central-nmmss
+p30,LD,ug,obc,female,0,88,18,yes,"zero income, girl with disability",central-aicte-pragati|central-aicte-saksham|central-aicte-swanath,central-csss,central-nmmss

@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from app.schemes import ANY, CATEGORIES, EDUCATION, GENDERS, Scheme
+from app.schemes import ANY, CATEGORIES, EDUCATION, GENDERS, Percentile, Scheme
 
 EDUCATION_LABELS = {
     "class_1_8": "Class 1 to 8",
@@ -127,12 +127,20 @@ def _income(cell, income) -> Reason:
                   f"Family income {rupees(income)} is above the limit of {rupees(cell)}.")
 
 
+def _ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
 def _marks(cell, marks) -> Reason:
     cols = ("marks_min",)
     if cell == ANY:
         return Reason("marks", cols, PASS, "No minimum marks.", is_any=True)
     if cell is None:
         return Reason("marks", cols, UNKNOWN, f"Minimum marks: {CHECK_OFFICIAL}")
+    if isinstance(cell, Percentile):  # cannot be checked from a percentage
+        return Reason("marks", cols, UNKNOWN,
+                      f"Check that your Class 12 result is above the {_ordinal(cell)} percentile of your board.")
     if marks is None:
         return Reason("marks", cols, UNKNOWN,
                       f"Add your marks in the last exam. The minimum is {_num(cell)}%.")

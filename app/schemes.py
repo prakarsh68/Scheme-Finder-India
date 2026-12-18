@@ -277,17 +277,26 @@ def _parse_age(raw: str):
     return _parse_int(raw, "age in whole years", upper=100)
 
 
+class Percentile(int):
+    """A marks rule set as a percentile of the board (CSSS: "80th percentile").
+    The app cannot check it from a percentage, so matching asks the student to."""
+
+
 def _parse_marks(raw: str):
     if raw == "":
         return None
     _check_any_case(raw)
     if raw == ANY:
         return ANY
+    m = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)? percentile", raw)
+    if m:
+        return Percentile(int(m.group(1)))
     if not re.fullmatch(r"\d{1,3}(?:\.\d{1,2})?", raw):
         hint = " Leave out the % sign." if "%" in raw else ""
         raise ValueError(
             f"{_quote(raw)} is not a valid percentage.{hint} Write a number such as 60 "
-            "or 55.5; or 'any' for no limit; or leave blank if unknown."
+            "or 55.5; a percentile such as '80th percentile'; or 'any' for no limit; "
+            "or leave blank if unknown."
         )
     value = float(raw)
     if value > 100:

@@ -75,6 +75,7 @@ function fmtAge(min, max) {
 function fmtMarks(v) {
   if (v === "any") return "No limit";
   if (v === null) return UNKNOWN;
+  if (v.percentile) return `Class 12 result above the ${v.percentile}th percentile of your board`;
   return `At least ${v}% in the last exam`;
 }
 

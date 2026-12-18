@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.matching import RESULT_ORDER, Details, availability, match
 from app.rag import Chat, ChatError
-from app.schemes import ALL, CATEGORIES, EDUCATION, GENDERS, STATES, Scheme, load_schemes
+from app.schemes import ALL, CATEGORIES, EDUCATION, GENDERS, STATES, Percentile, Scheme, load_schemes
 
 ROOT = Path(__file__).resolve().parent.parent
 CSV_FILES = {
@@ -123,7 +123,7 @@ def scheme_detail(s: Scheme, today: date) -> dict:
         "income_max": s.income_max,
         "age_min": s.age_min,
         "age_max": s.age_max,
-        "marks_min": s.marks_min,
+        "marks_min": {"percentile": int(s.marks_min)} if isinstance(s.marks_min, Percentile) else s.marks_min,
         "disability": s.disability,
         "minority": s.minority,
         "other_rules": s.other_rules,

@@ -288,3 +288,25 @@ def test_details_are_not_logged(client, caplog):
     client.post("/api/match", json={"state": "MH", "details": {
         "income": 314159, "age": 19, "marks": 87.25, "category": "st"}})
     assert "314159" not in caplog.text and "87.25" not in caplog.text
+
+
+def test_percentile_rule_always_needs_details():
+    from app.matching import Details, check
+    from app.schemes import Percentile
+    s = replace(OPEN, marks_min=Percentile(80))
+    for marks in (None, 95.0, 40.0):
+        r = check(s, Details(marks=marks))
+        reason = next(x for x in r.reasons if x.rule == "marks")
+        assert r.result == "need_details" and reason.outcome == "unknown"
+        assert reason.text == "Check that your Class 12 result is above the 80th percentile of your board."
+
+
+@pytest.mark.parametrize("raw, ok", [("80th percentile", True), ("80 percentile", True),
+                                     ("80th Percentile", False), ("percentile", False), ("800th percentile", False)])
+def test_percentile_marks_cell(raw, ok):
+    from app.schemes import Percentile, _parse_marks
+    if ok:
+        assert _parse_marks(raw) == Percentile(80) and isinstance(_parse_marks(raw), Percentile)
+    else:
+        with pytest.raises(ValueError):
+            _parse_marks(raw)

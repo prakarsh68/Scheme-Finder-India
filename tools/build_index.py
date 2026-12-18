@@ -46,6 +46,10 @@ def build(csv_path: Path, pdf_dir: Path, index_dir: Path) -> list[dict]:
     print(f"Done: {total} passages from {len(report) - len(problems)} PDF(s) in {index_dir}.")
     if problems:
         print(f"{len(problems)} PDF(s) could not be indexed; the chat will say so for those schemes.")
+    flagged = [r for r in report if r.get("warning")]
+    if flagged:
+        print(f"{len(flagged)} PDF(s) have text that looks like instructions to an AI "
+              "(see WARNING above). Review them before verifying their schemes.")
     return report
 
 

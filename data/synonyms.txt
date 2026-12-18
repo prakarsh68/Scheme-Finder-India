@@ -50,3 +50,7 @@ test = examination, test, mat, sat
 age limit = age
 total seats = number of scholarships
 how many = number of scholarships
+obc = other backward classes, obcs, backward classes
+qualifying marks = cut off, cutoff, pass, at least
+cut off = cut off, cutoff, qualifying, at least
+pass marks = cut off, qualifying, at least

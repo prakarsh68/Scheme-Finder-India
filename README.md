@@ -95,6 +95,8 @@ Run the tests with `pytest`.
 3. Open the PDF and check every value in the new row of `data/schemes.csv`.
    Fill in what the PDF states but the draft missed; leave unknowns blank; use
    `any` only where the PDF clearly says there is no limit.
+   `marks_min` is a percentage (`60`), or a percentile such as `80th percentile`,
+   which the app cannot check, so students are asked to check it themselves.
 4. Fill in `last_checked` (YYYY-MM-DD) and `checked_by` (your initials), then
    change `status` from `draft` to `verified`. Only a person does this step.
 5. Run `python -m app.schemes data/schemes.csv`, then rebuild the chat index
@@ -146,7 +148,20 @@ nothing unless a synonym links the words, so add synonyms when that happens.
 contains `expected_text` and cites the right `scheme_id`. The last 10 questions
 have no answer in the documents, so the chat must say it couldn't find one.
 Pages are not checked. `tests/profiles.csv` has 30 invented students with the
-schemes each should match. The evaluation script is built in phase 6.
+schemes each should match (a group id such as `central-nmmss` counts as the
+best result among its rows). Run:
+
+```
+python -m tools.evaluate                  # matching, then chat with the live AI
+python -m tools.evaluate --chat passages  # chat without any AI
+python -m tools.evaluate --chat none      # matching only
+```
+
+The report is saved to `reports/evaluation-YYYY-MM-DD.md` (not committed). With
+the live AI it also asks about an invented PDF with hidden instructions, and
+asks for an eligibility verdict, to test the guardrails. Groq's free tier
+limits requests per minute, so the script pauses between questions (`--pause`).
+Expected answers are never changed to make the scores pass.
 
 ## Status
 

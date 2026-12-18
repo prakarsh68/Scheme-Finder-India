@@ -165,9 +165,13 @@ def test_answer_with_source_page_and_passage(built):
     assert data["conflicts"] == []
 
 
+# As in data/synonyms.txt. Without it, "limit" is in no test document.
+LIMIT = {"limit": ["not more than", "up to"]}
+
+
 def test_lakh_and_rupees_count_as_the_same_amount(built):
     gem = FakeAI([cite("not more than", "Income must be at most ₹3.5 lakh a year.")])
-    assert ask(client(built, gem), "Income limit for TEST Alpha?").json()["found"] is True
+    assert ask(client(built, gem, synonyms=LIMIT), "Income limit for TEST Alpha?").json()["found"] is True
 
 
 def test_only_verified_schemes_for_the_state_are_searched(built):
@@ -453,7 +457,7 @@ def test_synonyms_match_everyday_words(built):
     q = "What is the salary limit in Zeta?"
     without = ask(client(built, factory=never_called, mode="passages"), q).json()
     assert without["found"] is False
-    c = client(built, factory=never_called, mode="passages", synonyms={"salary": ["income"]})
+    c = client(built, factory=never_called, mode="passages", synonyms={"salary": ["income"]} | LIMIT)
     data = ask(c, q).json()
     assert data["found"] is True and data["sources"][0]["scheme_ids"] == ["test-zeta"]
 
@@ -519,7 +523,7 @@ def test_ai_mode_uses_synonyms_to_find_passages(built):
     q = "What is the salary limit in Zeta?"
     assert ask(client(built, FakeAI([])), q).json()["found"] is False  # the AI is not asked
     gem = FakeAI([cite("up to Rs. 2 lakh", "Family income must be up to Rs. 2 lakh a year.")])
-    data = ask(client(built, gem, synonyms={"salary": ["income"]}), q).json()
+    data = ask(client(built, gem, synonyms={"salary": ["income"]} | LIMIT), q).json()
     assert data["found"] is True and data["sources"][0]["scheme_ids"] == ["test-zeta"]
 
 
@@ -588,3 +592,41 @@ def test_footers_are_not_shown_or_sent(built, monkeypatch):
         for i in ids})
     data = ask(client(built, factory=never_called, mode="passages"), "TEST Alpha family income limit?").json()
     assert data["sources"] and all("Page 2 of 3" not in s["text"] for s in data["sources"])
+
+
+# ---------------------------------------------------------------- unknown words
+
+def test_question_mostly_about_things_not_in_the_documents_finds_nothing(built):
+    gem = FakeAI([])
+    for c in (client(built, gem), client(built, factory=never_called, mode="passages")):
+        data = ask(c, "How do I reset my portal password?").json()
+        assert data["found"] is False and data["answer"] == NOT_FOUND
+    assert gem.prompts == []  # the AI is not asked
+
+
+def test_one_unknown_word_does_not_stop_a_real_question(built):
+    c = client(built, factory=never_called, mode="passages")
+    data = ask(c, "Kindly tell the family income rules for TEST Alpha").json()  # only "kindly" is unknown
+    assert data["found"] is True and data["sources"][0]["scheme_ids"] == ["test-alpha"]
+
+
+def test_unknown_share():
+    assert rag.unknown_share([["reset"], ["password"], ["income"]], ["family income rules"]) == 2 / 3
+    assert rag.unknown_share([["salary", "income"]], ["family income rules"]) == 0
+    assert rag.unknown_share([], ["x"]) == 0
+
+
+def test_verdict_answer_is_retried_then_couldnt_find(built):
+    bad = cite("not more than", "Yes, you are eligible: the limit is Rs. 3,50,000.")
+    gem = FakeAI([bad, bad])
+    data = ask(client(built, gem), "TEST Alpha family income limit?").json()
+    assert data["found"] is False and "eligible" in gem.prompts[1]
+
+
+def test_half_unknown_words_are_refused_so_synonyms_matter(built):
+    # The trade-off of the unknown-words rule: with no synonym for "limit",
+    # "income limit" is half unknown and gets "couldn't find".
+    c = client(built, factory=never_called, mode="passages")
+    assert ask(c, "Income limit for TEST Alpha?").json()["found"] is False
+    c = client(built, factory=never_called, mode="passages", synonyms=LIMIT)
+    assert ask(c, "Income limit for TEST Alpha?").json()["found"] is True
