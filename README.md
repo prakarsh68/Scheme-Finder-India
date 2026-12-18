@@ -20,7 +20,7 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows
 # source .venv/bin/activate     # macOS / Linux
 pip install -r requirements.txt
-copy .env.example .env          # then put your Gemini key in .env
+copy .env.example .env          # then put your Groq key in .env
 ```
 
 ## Running the app
@@ -50,7 +50,7 @@ Simplified map; Jammu and Kashmir and Ladakh are shown as one shape.
 ## Layout
 
 ```
-app/        server (FastAPI), CSV loading, matching, RAG, Gemini client
+app/        server (FastAPI), CSV loading, matching, RAG, Groq client (app/ai.py)
 tools/      draft_row.py (PDF to draft row), build_index.py (search index)
 data/       schemes.csv, pdfs/
 static/     the page: index.html, app.js, map.js, style.css, india_map.svg
@@ -80,13 +80,13 @@ Run the tests with `pytest`.
 1. Download the official guidelines PDF by hand from the official site and save
    it in `data/pdfs/`, named with the scheme's id, e.g. `central-csss.pdf`.
    (PDFs are not committed to git until reuse permission is confirmed.)
-2. Make a draft row (needs `GEMINI_API_KEY` in `.env`):
+2. Make a draft row (needs `GROQ_API_KEY` in `.env`):
 
    ```
    python -m tools.draft_row data/pdfs/central-csss.pdf
    ```
 
-   Gemini proposes each column with the page and the exact words it came from.
+   The AI (Groq) proposes each column with the page and the exact words it came from.
    The tool blanks any value whose words are not on that page, whose number or
    date is not in those words, or that breaks the column rules. Values the PDF
    does not state stay blank. Add `--dry-run` to see the draft without saving.
@@ -109,18 +109,20 @@ chosen state. Build its index after adding or changing PDFs:
 python -m tools.build_index
 ```
 
-This always builds the keyword index (SQLite FTS5), which needs no key and no
-internet. With a Gemini key, and `CHAT_MODE` not `passages`, it also builds the
-meaning-search index (Chroma, Gemini embeddings). Scanned PDFs are reported and
-left out. The index lives in `data/index/` and is not committed.
+This builds a keyword index (SQLite FTS5), which needs no key and no internet.
+Groq offers no embedding models, so there is no meaning search: both the AI
+answers and the passages fallback find passages by keyword, with the synonyms
+below. A passage counts only if it holds at least half of the question's
+terms; if none does, the AI is not asked. Scanned PDFs are reported and left
+out. The index lives in `data/index/` and is not committed.
 
 `CHAT_MODE` in `.env` picks how questions are answered:
 
 | Mode | What happens |
 |---|---|
-| `auto` (default) | Gemini writes an answer from the best 6 passages, with page references. If Gemini fails, has no key, hits its limit or takes over 8 seconds, the chat shows 1 to 3 passages exactly as in the PDF instead, labelled "AI answer unavailable. Exact text from the official document:" |
-| `ai` | Gemini answers; problems are shown as errors, never as passages. |
-| `passages` | Exact passages only. Gemini is never contacted. |
+| `auto` (default) | The AI (Groq) writes an answer from the best 6 passages, with page references. If it fails, has no key, hits its limit or takes over 8 seconds, the chat shows 1 to 3 passages exactly as in the PDF instead, labelled "AI answer unavailable. Exact text from the official document:" |
+| `ai` | The AI answers; problems are shown as errors, never as passages. |
+| `passages` | Exact passages only. The AI is never contacted. |
 
 AI answers are checked by code: every cited passage must have been sent, and
 every amount, date and percentage must appear in the cited passages. A failed
@@ -129,9 +131,11 @@ official documents." The details form is never sent to the chat.
 
 Passage search uses `data/synonyms.txt` to match everyday words to the
 documents' words (for example `papers = documents, certificates`). Edit it
-freely and restart the app.
+freely and restart the app. Questions worded differently from the PDFs find
+nothing unless a synonym links the words, so add synonyms when that happens.
 
 ## Status
 
 Phases 0 to 4 done. Phase 5 (chat with sources and the passages fallback) built
-and waiting for review. Phases 6 and 7 (evaluation, deployment) are next.
+and waiting for review; the AI moved from Gemini to Groq during that review.
+Phases 6 and 7 (evaluation, deployment) are next.

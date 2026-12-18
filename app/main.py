@@ -86,7 +86,7 @@ class MatchIn(BaseModel):
 
 class ChatIn(BaseModel):
     """Only the state, an optional scheme and the question. The details form is
-    never accepted here, so it cannot reach Gemini."""
+    never accepted here, so it cannot reach the AI."""
     model_config = ConfigDict(extra="forbid")
     state: str
     scheme_id: Optional[str] = Field(None, max_length=100)
@@ -156,7 +156,7 @@ def create_app(
 
     schemes = load_schemes(csv_path)  # raises SchemeDataError on any bad row
     by_id = {s.id: s for s in schemes}
-    chat = chat or Chat()  # Gemini and the index are opened on the first question
+    chat = chat or Chat()  # the AI client and the index are opened on the first question
 
     app = FastAPI(title="Scheme Finder India", docs_url=None, redoc_url=None)
 

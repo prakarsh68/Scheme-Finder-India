@@ -3,7 +3,7 @@
     python -m tools.draft_row data/pdfs/central-csss.pdf
     python -m tools.draft_row data/pdfs/central-csss.pdf --id central-csss --dry-run
 
-Gemini reads the PDF text and proposes each column with the page and the exact
+The AI (Groq) reads the PDF text and proposes each column with the page and the exact
 words it came from. This tool then checks every value:
   - the quoted words must really be on the stated page, or the value is blanked;
   - the value must pass the same validation as the app, or it is blanked;
@@ -25,7 +25,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from app.gemini import Gemini, GeminiError
+from app.ai import AIError, Groq
 from app.pdftext import PdfTextError, quote_on_page, read_pages
 from app.schemes import (
     ANY, CATEGORIES, COLUMNS, EDUCATION, GENDERS, PARSERS, STATES, SchemeDataError, validate_text,
@@ -36,7 +36,7 @@ PDF_DIR = ROOT / "data" / "pdfs"
 CSV_PATH = ROOT / "data" / "schemes.csv"
 MAX_CHARS = 400_000  # far more than any guideline PDF; stops accidental huge uploads
 
-# Columns Gemini is asked for, with the rules it must follow for each.
+# Columns the AI is asked for, with the rules it must follow for each.
 STATE_LIST = ", ".join(f"{c} ({n})" for c, (n, _) in STATES.items())
 GUIDE = {
     "name": "Official name of the scheme, exactly as written.",
@@ -142,7 +142,7 @@ MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 
 
 def value_in_quote(column: str, value: str, quote: str) -> bool:
-    """Numbers and dates must appear in the quoted words, so Gemini cannot quote
+    """Numbers and dates must appear in the quoted words, so the AI cannot quote
     real words but return a different amount."""
     if value == ANY:
         return True
@@ -181,7 +181,7 @@ def check_value(column: str, item: Extracted, pages: list[str]) -> Line:
     if not value_in_quote(column, value, item.quote):
         return Line(column, "rejected", "", item.page, item.quote,
                     f"'{value}' does not appear in the quoted words")
-    why = "Gemini says the PDF sets no limit: confirm these words really say that" \
+    why = "The AI says the PDF sets no limit: confirm these words really say that" \
         if value == ANY and column in RULE_COLUMNS else ""
     return Line(column, "ok", value, item.page, item.quote, why)
 
@@ -223,7 +223,7 @@ def existing_ids(csv_path: Path) -> set[str]:
     return {(r.get("id") or "").strip() for r in rows}
 
 
-def draft_from_pdf(pdf: Path, scheme_id: str, gemini, csv_path: Path = CSV_PATH,
+def draft_from_pdf(pdf: Path, scheme_id: str, ai, csv_path: Path = CSV_PATH,
                    pdf_dir: Path = PDF_DIR, save: bool = True) -> tuple[dict, list[Line], Draft]:
     pdf = pdf.resolve()
     if pdf.parent != pdf_dir.resolve():
@@ -244,7 +244,7 @@ def draft_from_pdf(pdf: Path, scheme_id: str, gemini, csv_path: Path = CSV_PATH,
     if sum(len(p) for p in pages) > MAX_CHARS:
         raise DraftError(f"{pdf.name} is too long to send in one go ({len(pages)} pages).")
 
-    draft = gemini.generate_json(SYSTEM, build_prompt(pages), Draft)
+    draft = ai.generate_json(SYSTEM, build_prompt(pages), Draft)
     row, lines = make_row(scheme_id, pdf.name, draft, pages)
     if save:
         add_to_csv(csv_path, row)
@@ -264,13 +264,13 @@ def report(row: dict, lines: list[Line], draft: Draft, saved: bool, csv_path: Pa
         else:
             out.append(f"  {ln.column}: (blank: REJECTED, {ln.why})")
             if ln.quote:
-                out.append(f"      Gemini quoted: \"{ln.quote}\"")
+                out.append(f"      The AI quoted: \"{ln.quote}\"")
     out.append("")
     if draft.category_specific_income:
         out.append("WARNING: income limits differ by category. Make one row per category "
                    "(spec section 3), each with its own id and the same group.")
         if draft.notes:
-            out.append(f"  Gemini's note: {draft.notes}")
+            out.append(f"  The AI's note: {draft.notes}")
         out.append("")
     rejected = sum(1 for ln in lines if ln.status == "rejected")
     out.append(f"{sum(1 for ln in lines if ln.status == 'ok')} values found, "
@@ -292,9 +292,9 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     scheme_id = args.id or args.pdf.stem
     try:
-        gemini = Gemini()
-        row, lines, draft = draft_from_pdf(args.pdf, scheme_id, gemini, save=not args.dry_run)
-    except (DraftError, GeminiError) as e:
+        ai = Groq(reasoning="medium")  # drafts are checked by a person, so accuracy beats speed
+        row, lines, draft = draft_from_pdf(args.pdf, scheme_id, ai, save=not args.dry_run)
+    except (DraftError, AIError) as e:
         print(f"Stopped: {e}", file=sys.stderr)
         return 1
     print(report(row, lines, draft, saved=not args.dry_run, csv_path=CSV_PATH))

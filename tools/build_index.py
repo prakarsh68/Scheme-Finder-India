@@ -3,12 +3,8 @@
     python -m tools.build_index
 
 Every PDF named in the pdf_file column of data/schemes.csv is read from
-data/pdfs/, split into passages and stored in data/index/: always in SQLite
-FTS5 (keyword search, no key or internet needed), and also embedded with
-Gemini into Chroma (meaning search) when a key is set and CHAT_MODE is not
-"passages". Without embeddings the chat shows exact passages instead of AI
-answers. Drafts are
-indexed too, so a scheme can be searched as soon as it is verified; the chat
+data/pdfs/, split into passages and stored in SQLite FTS5 in data/index/
+(keyword search). No key and no internet are needed. Drafts are indexed too, so a scheme can be searched as soon as it is verified; the chat
 only ever searches verified schemes. Scanned or unreadable PDFs are reported
 and left out, never indexed as empty text.
 
@@ -21,10 +17,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
-
-from app.gemini import Gemini, GeminiError
-from app.rag import INDEX_DIR, PDF_DIR, Index, chat_mode
+from app.rag import INDEX_DIR, PDF_DIR, Index
 from app.schemes import SchemeDataError, validate_file
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,10 +32,10 @@ def pdfs_in_csv(csv_path: Path, pdf_dir: Path) -> list[tuple[str, Path]]:
     return [(name, pdf_dir / name) for name in names]
 
 
-def build(csv_path: Path, pdf_dir: Path, index_dir: Path, embedder) -> list[dict]:
+def build(csv_path: Path, pdf_dir: Path, index_dir: Path) -> list[dict]:
     pdfs = pdfs_in_csv(csv_path, pdf_dir)
     print(f"Indexing {len(pdfs)} PDF(s) named in {csv_path.name}:")
-    report = Index(index_dir).build(pdfs, embedder)
+    report = Index(index_dir).build(pdfs)
 
     named = {name for name, _ in pdfs}
     extra = sorted(p.name for p in pdf_dir.glob("*.pdf") if p.name not in named)
@@ -62,15 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--pdf-dir", type=Path, default=PDF_DIR)
     p.add_argument("--index-dir", type=Path, default=INDEX_DIR)
     args = p.parse_args(argv)
-    load_dotenv(ROOT / ".env")
-    embedder = None
-    if chat_mode() != "passages":
-        try:
-            embedder = Gemini()
-        except GeminiError as e:
-            print(f"No meaning search: {e}")
     try:
-        build(args.csv, args.pdf_dir, args.index_dir, embedder)
+        build(args.csv, args.pdf_dir, args.index_dir)
     except SchemeDataError as e:
         print(f"Stopped: {e}", file=sys.stderr)
         return 1

@@ -3,11 +3,11 @@ fastapi>=0.115
 uvicorn>=0.30
 python-dotenv>=1.0
 
-# PDF reading, search and AI (phases 4-5)
+# PDF reading (phases 4-5)
 pypdf>=5.0
-chromadb>=0.5
-google-genai>=1.0
 
-# Tests (httpx is needed by FastAPI's TestClient)
-pytest>=8.0
+# Calls to the Groq API (app/ai.py). Also needed by FastAPI's TestClient.
 httpx>=0.27
+
+# Tests
+pytest>=8.0

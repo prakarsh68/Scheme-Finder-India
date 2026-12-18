@@ -2,11 +2,13 @@
 
 Prepare: split each PDF into passages of about 900 characters with 150
          overlapping, never joining text from different pages.
-Index:   Chroma holds an embedding per passage (meaning search); SQLite FTS5
-         holds the same text (keyword search, for scheme names and short forms).
+Index:   SQLite FTS5 holds every passage (keyword search). Groq offers no
+         embedding models, so there is no meaning search; data/synonyms.txt
+         matches everyday words to the documents' words instead.
 Search:  only PDFs of verified schemes for the chosen state. A scheme that is
-         open in the page, or named in the question, is searched first.
-Answer:  Gemini writes from the best 6 passages only, as JSON.
+         open in the page, or named in the question, is searched first. A
+         passage counts only if it holds at least half the question's terms.
+Answer:  the AI (Groq) writes from the best 6 passages only, as JSON.
 Check:   code rejects cited passages that were not sent, and amounts, dates or
          percentages that are not in the cited passages. One retry, then the
          "couldn't find" reply.
@@ -25,11 +27,11 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Callable, Iterable, Protocol
+from typing import Callable, Iterable
 
 from pydantic import BaseModel
 
-from app.gemini import GeminiError
+from app.ai import AIError
 from app.matching import rupees
 from app.pdftext import normalise, read_pages
 from app.schemes import Scheme
@@ -41,12 +43,6 @@ PDF_DIR = ROOT / "data" / "pdfs"
 CHUNK_SIZE = 900
 CHUNK_OVERLAP = 150
 TOP_PASSAGES = 6
-CANDIDATES = 20          # per search method, before the two are combined
-RRF_K = 60               # reciprocal rank fusion constant
-# Cosine similarity a passage needs before the question counts as covered by
-# the documents. Measured on the real index in phase 5 (see README).
-MIN_SIMILARITY = 0.60
-COLLECTION = "passages"
 NOT_FOUND = "I couldn't find that in the official documents."
 
 STOPWORDS = set("""
@@ -103,35 +99,24 @@ def split_pdf(path: Path) -> list[Passage]:
 
 # ---------------------------------------------------------------- index
 
-class Embedder(Protocol):
-    embedding_model: str
-
-    def embed(self, texts: list[str], task: str) -> list[list[float]]: ...
-
-
 class IndexMissing(Exception):
     pass
 
 
 class Index:
-    """The search index in one folder: passages.sqlite plus a Chroma folder."""
+    """The search index: data/index/passages.sqlite."""
 
     def __init__(self, folder: Path = INDEX_DIR):
         self.folder = folder
         self.db_path = folder / "passages.sqlite"
-        self._collection = None
 
     # -- building
 
-    def build(self, pdfs: Iterable[tuple[str, Path]], embedder: Embedder | None,
+    def build(self, pdfs: Iterable[tuple[str, Path]],
               log: Callable[[str], None] = print) -> list[dict]:
         """Rebuild the whole index from (pdf_file, path) pairs. Returns one
         report row per PDF: indexed, scanned, unreadable or missing.
-
-        The keyword index (SQLite FTS5) is always built and needs no key or
-        internet. Embeddings for meaning search are added only when an
-        embedder is given and Gemini answers; otherwise the chat uses
-        keyword search only."""
+        Needs no key and no internet."""
         from app.pdftext import PdfTextError
 
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -172,47 +157,14 @@ class Index:
                            [(p.id, p.pdf_file, p.text) for p in passages])
             db.executemany("INSERT INTO pdfs VALUES (:pdf_file, :status, :pages, :passages, :message, :pdf_date)",
                            report)
-            db.executemany("INSERT INTO meta VALUES (?, ?)", [
-                ("embedding_model", ""), ("built", date.today().isoformat())])
+            db.execute("INSERT INTO meta VALUES ('built', ?)", (date.today().isoformat(),))
         log(f"Keyword index: {len(passages)} passages.")
-
-        # Meaning search (optional). Any old vectors are removed first, so a
-        # failed run never leaves vectors that disagree with the passages.
-        collection = self._chroma(reset=True)
-        if embedder is None:
-            log("Meaning search: skipped (no Gemini key, or CHAT_MODE=passages). "
-                "The chat will show exact passages instead of AI answers.")
-            return report
-        try:
-            vectors = embedder.embed([p.text for p in passages], "RETRIEVAL_DOCUMENT") if passages else []
-        except GeminiError as e:
-            log(f"Meaning search: not built ({e}). Keyword search still works. Run this again later.")
-            return report
-        if passages:
-            collection.add(ids=[p.id for p in passages], embeddings=vectors,
-                           metadatas=[{"pdf_file": p.pdf_file, "page": p.page} for p in passages])
-        with self._db() as db:
-            db.execute("UPDATE meta SET value = ? WHERE key = 'embedding_model'", (embedder.embedding_model,))
-        log(f"Meaning search: {len(passages)} passages embedded with {embedder.embedding_model}.")
         return report
 
     # -- reading
 
     def _db(self) -> sqlite3.Connection:
         return sqlite3.connect(self.db_path)
-
-    def _chroma(self, reset: bool = False):
-        if self._collection is None or reset:
-            import chromadb
-            from chromadb.config import Settings
-
-            client = chromadb.PersistentClient(path=str(self.folder / "chroma"),
-                                               settings=Settings(anonymized_telemetry=False))
-            if reset and COLLECTION in [c.name for c in client.list_collections()]:
-                client.delete_collection(COLLECTION)  # files stay locked on Windows, so no folder delete
-            self._collection = client.get_or_create_collection(
-                COLLECTION, embedding_function=None, configuration={"hnsw": {"space": "cosine"}})
-        return self._collection
 
     def check_keywords(self) -> None:
         """The keyword index must exist for any chat at all."""
@@ -225,19 +177,6 @@ class Index:
             raise IndexMissing(
                 "The chat isn't ready: the document index has not been built. "
                 "Run: python -m tools.build_index") from None
-
-    def check_meaning(self, embedding_model: str) -> None:
-        """Meaning search needs vectors made with the model named in .env."""
-        with self._db() as db:
-            built_with = db.execute("SELECT value FROM meta WHERE key = 'embedding_model'").fetchone()
-        built_with = built_with[0] if built_with else ""
-        if not built_with:
-            raise IndexMissing("The meaning search index has not been built "
-                               "(it needs a Gemini key). Run: python -m tools.build_index")
-        if built_with != embedding_model:
-            raise IndexMissing(
-                f"The document index was built with {built_with}, but .env names "
-                f"{embedding_model}. Run: python -m tools.build_index")
 
     def pdf_status(self) -> dict[str, dict]:
         with self._db() as db:
@@ -253,20 +192,12 @@ class Index:
                 ids).fetchall()
         return {r[0]: Passage(*r) for r in rows}
 
-    def semantic(self, vector: list[float], pdf_files: list[str], n: int) -> list[str]:
-        col = self._chroma()
-        if not pdf_files or col.count() == 0:
-            return []
-        res = col.query(query_embeddings=[vector], n_results=min(n, col.count()),
-                        where={"pdf_file": {"$in": pdf_files}}, include=[])
-        return res["ids"][0]
-
-    def similarities(self, vector: list[float], ids: list[str]) -> dict[str, float]:
-        """Cosine similarity between the question and each passage."""
-        if not ids:
-            return {}
-        got = self._chroma().get(ids=ids, include=["embeddings"])
-        return {i: _cosine(vector, e) for i, e in zip(got["ids"], got["embeddings"])}
+    def page_passages(self, pdf_file: str, page: int) -> list[Passage]:
+        """Every passage of one page, in reading order."""
+        with self._db() as db:
+            rows = db.execute("SELECT id, pdf_file, page, text FROM passages "
+                              "WHERE pdf_file = ? AND page = ? ORDER BY rowid", (pdf_file, page)).fetchall()
+        return [Passage(*r) for r in rows]
 
     def texts(self, pdf_files: list[str]) -> list[str]:
         if not pdf_files:
@@ -287,21 +218,6 @@ class Index:
                 [query, *pdf_files, n]).fetchall()
         return [r[0] for r in rows]
 
-    def keyword(self, question: str, pdf_files: list[str], n: int) -> list[str]:
-        words = [w for w in dict.fromkeys(re.findall(r"[a-z0-9]+", question.lower()))
-                 if len(w) > 1 and w not in STOPWORDS]
-        if not words or not pdf_files:
-            return []
-        return self.fts(" OR ".join(f'"{w}"' for w in words), pdf_files, n)
-
-
-def _cosine(a, b) -> float:
-    dot = sum(x * y for x, y in zip(a, b))
-    na = sum(x * x for x in a) ** 0.5
-    nb = sum(y * y for y in b) ** 0.5
-    return dot / (na * nb) if na and nb else 0.0
-
-
 def _pdf_date(path: Path) -> str:
     """The creation date stored inside the PDF, if any (for showing disagreements)."""
     try:
@@ -313,13 +229,6 @@ def _pdf_date(path: Path) -> str:
 
 
 # ---------------------------------------------------------------- search
-
-@dataclass
-class Hit:
-    passage: Passage
-    similarity: float
-    focus: bool
-
 
 def named_schemes(question: str, schemes: list[Scheme]) -> list[Scheme]:
     """Schemes the question names, by a distinctive word from the id or a short
@@ -339,27 +248,6 @@ def named_schemes(question: str, schemes: list[Scheme]) -> list[Scheme]:
     limit = max(2, len(schemes) // 2)
     return [s for s in schemes
             if any(counts[n] <= limit for n in names_of[s.id] & words)]
-
-
-def search(index: Index, embedder: Embedder, question: str,
-           pdf_files: list[str], focus_pdfs: list[str]) -> list[Hit]:
-    """Best passages: focus schemes first, each list ranked by combining meaning
-    and keyword search (reciprocal rank fusion)."""
-    vector = embedder.embed([question], "RETRIEVAL_QUERY")[0]
-
-    def fused(pdfs: list[str]) -> list[str]:
-        scores: dict[str, float] = {}
-        for ranking in (index.semantic(vector, pdfs, CANDIDATES), index.keyword(question, pdfs, CANDIDATES)):
-            for rank, pid in enumerate(ranking):
-                scores[pid] = scores.get(pid, 0.0) + 1 / (RRF_K + rank + 1)
-        return sorted(scores, key=lambda pid: -scores[pid])
-
-    first = fused(focus_pdfs) if focus_pdfs else []
-    rest = [pid for pid in fused(pdf_files) if pid not in first]
-    ids = (first + rest)[:TOP_PASSAGES]
-    sims = index.similarities(vector, ids)
-    texts = index.passages(ids)
-    return [Hit(texts[i], sims.get(i, 0.0), i in first) for i in ids if i in texts]
 
 
 # ---------------------------------------------------------------- checks
@@ -509,9 +397,9 @@ class ChatError(Exception):
         self.message = message
 
 
-GEMINI_MESSAGES = {
-    "setup": (503, "The chat isn't set up on this server yet: the Gemini API key or model name is missing."),
-    "refused": (503, "The chat isn't working right now: the server's Gemini API key was refused."),
+AI_MESSAGES = {
+    "setup": (503, "The chat isn't set up on this server yet: the AI API key or model name is missing."),
+    "refused": (503, "The chat isn't working right now: the server's AI API key was refused."),
     "rate_limit": (429, "The chat has had too many questions for now. Please wait a minute and try again."),
     "timeout": (504, "The AI took too long to answer. Please try again."),
 }
@@ -519,10 +407,7 @@ GEMINI_MESSAGES = {
 
 def _unavailable_error(kind: str) -> ChatError:
     """CHAT_MODE=ai has no fallback, so problems become clear errors."""
-    if kind == "index":
-        return ChatError(503, "The chat isn't ready: the meaning search index has not been built. "
-                              "Run: python -m tools.build_index")
-    status, message = GEMINI_MESSAGES.get(
+    status, message = AI_MESSAGES.get(
         kind, (502, "The chat couldn't get an answer right now. Please try again later."))
     return ChatError(status, message)
 
@@ -633,10 +518,12 @@ def term_weights(terms: list[list[str]], texts: list[str]) -> list[float]:
     return weights
 
 
-def keyword_passages(index: Index, question: str, pdf_files: list[str], focus_pdfs: list[str],
-                     synonyms: dict[str, list[str]],
-                     focus_words: set[str] = frozenset()) -> list[tuple[Passage, float]]:
-    """Best 1 to 3 passages by keyword search alone: no Gemini, no internet.
+def ranked_passages(index: Index, question: str, pdf_files: list[str], focus_pdfs: list[str],
+                    synonyms: dict[str, list[str]],
+                    focus_words: set[str] = frozenset()) -> list[tuple[Passage, float, bool]]:
+    """Relevant passages as (passage, score, in_focus): the open or named
+    schemes first, then the rest, each best first. A passage is relevant when
+    it holds at least MIN_COVERAGE of the question's terms (or their synonyms).
 
     focus_words are the words of the schemes the question names or has open.
     On those schemes' own pages they are not needed, because the page may not
@@ -660,7 +547,14 @@ def keyword_passages(index: Index, question: str, pdf_files: list[str], focus_pd
         # relevance: share of terms found; order: rare terms count more
         scored.append((not in_focus, -round(coverage(t, p.text, w), 6), rank, p, coverage(t, p.text)))
     scored.sort(key=lambda x: x[:3])
-    relevant = [(p, -c, not other) for other, c, _, p, share in scored if share >= MIN_COVERAGE]
+    return [(p, -c, not other) for other, c, _, p, share in scored if share >= MIN_COVERAGE]
+
+
+def keyword_passages(index: Index, question: str, pdf_files: list[str], focus_pdfs: list[str],
+                     synonyms: dict[str, list[str]],
+                     focus_words: set[str] = frozenset()) -> list[tuple[Passage, float]]:
+    """The 1 to 3 passages shown word for word when there is no AI answer."""
+    relevant = ranked_passages(index, question, pdf_files, focus_pdfs, synonyms, focus_words)
     # When the open or named scheme has relevant passages, show only those.
     if any(f for _, _, f in relevant):
         relevant = [r for r in relevant if r[2]]
@@ -679,14 +573,12 @@ def keyword_passages(index: Index, question: str, pdf_files: list[str], focus_pd
 
 CHAT_MODES = ("auto", "ai", "passages")
 AI_BUDGET_SECONDS = 8  # in auto mode, slower AI answers give way to exact passages
-GEMINI_MIN_TIMEOUT = 10  # Gemini refuses requests with a deadline under 10 seconds (400)
 PASSAGES_LABEL = "AI answer unavailable. Exact text from the official document:"
 FALLBACK_REASONS = {
     "setup": "The AI chat isn't set up on this server.",
     "refused": "The AI chat isn't working on this server right now.",
     "rate_limit": "The AI has had too many questions for now.",
     "timeout": "The AI took too long to answer.",
-    "index": "The AI search index hasn't been built.",
     "mode": "This server shows document text only.",
 }
 OTHER_REASON = "The AI couldn't answer right now."
@@ -708,37 +600,34 @@ def chat_mode() -> str:
 class Chat:
     """Answers questions.
 
-    mode "ai":       Gemini answers; problems are shown as errors.
-    mode "passages": exact passages from keyword search; Gemini is never contacted.
-    mode "auto":     Gemini answers, but any failure, missing key, rate limit or
+    mode "ai":       the AI answers; problems are shown as errors.
+    mode "passages": exact passages from keyword search; the AI is never contacted.
+    mode "auto":     the AI answers, but any failure, missing key, rate limit or
                      more than AI_BUDGET_SECONDS gives exact passages instead.
-    Gemini is created on first use, so the rest of the app works without a key.
+    The AI client is created on first use, so the rest of the app works without a key.
     """
 
-    def __init__(self, index: Index | None = None, gemini_factory: Callable | None = None,
+    def __init__(self, index: Index | None = None, ai_factory: Callable | None = None,
                  mode: str | None = None, synonyms: dict[str, list[str]] | None = None):
         self.index = index or Index()
         self.mode = mode or chat_mode()
         if self.mode not in CHAT_MODES:
             raise ValueError(f"Unknown chat mode {self.mode}")
-        self._factory = gemini_factory
-        self._gemini = None
+        self._factory = ai_factory
+        self._ai_client = None
         self.synonyms = load_synonyms() if synonyms is None else synonyms
 
     def _client(self):
-        if self._gemini is None:
+        if self._ai_client is None:
             factory = self._factory
             if factory is None:
-                from app.gemini import Gemini
+                from app.ai import Groq
                 if self.mode == "auto":  # no retry waits: the passages are the fallback
-                    # The 8-second limit is enforced in ask(); each request still
-                    # needs Gemini's minimum deadline.
-                    factory = lambda: Gemini(timeout_seconds=max(GEMINI_MIN_TIMEOUT, AI_BUDGET_SECONDS),
-                                             retry_waits=())
+                    factory = lambda: Groq(timeout_seconds=AI_BUDGET_SECONDS, retry_waits=())
                 else:
-                    factory = lambda: Gemini(timeout_seconds=30, retry_waits=(2,))
-            self._gemini = factory()
-        return self._gemini
+                    factory = lambda: Groq(timeout_seconds=30, retry_waits=(2,))
+            self._ai_client = factory()
+        return self._ai_client
 
     def ask(self, question: str, schemes: list[Scheme], focus_id: str | None = None) -> dict:
         """schemes: the verified schemes for the chosen state."""
@@ -828,27 +717,23 @@ class Chat:
 
     def _ai(self, ctx: dict) -> dict:
         try:
-            gemini = self._client()
-            self.index.check_meaning(gemini.embedding_model)
-        except GeminiError as e:
+            ai = self._client()
+        except AIError as e:
             raise _AiUnavailable(e.kind) from None
-        except IndexMissing:
-            raise _AiUnavailable("index") from None
-        if not ctx["searchable"]:
+        hits = [p for p, _, _ in ranked_passages(self.index, ctx["question"], ctx["searchable"],
+                                                 ctx["focus_pdfs"], self.synonyms, ctx["focus_words"])]
+        if not hits:  # nothing relevant, so the AI is not asked
             return self._not_found(ctx, "ai")
+        shown = {f"P{n}": (p, _scheme_label(ctx["by_pdf"][p.pdf_file]))
+                 for n, p in enumerate(self._with_page_context(hits), start=1)}
         try:
-            hits = search(self.index, gemini, ctx["question"], ctx["searchable"], ctx["focus_pdfs"])
-            if not hits or max(h.similarity for h in hits) < MIN_SIMILARITY:
-                return self._not_found(ctx, "ai")
-            shown = {f"P{n}": (h.passage, _scheme_label(ctx["by_pdf"][h.passage.pdf_file]))
-                     for n, h in enumerate(hits, start=1)}
             problem = ""
             for _ in range(2):  # the first try and one retry
-                reply = gemini.generate_json(SYSTEM, build_prompt(ctx["question"], shown, problem), ChatReply)
+                reply = ai.generate_json(SYSTEM, build_prompt(ctx["question"], shown, problem), ChatReply)
                 problem = check_reply(reply, shown)
                 if not problem:
                     break
-        except GeminiError as e:
+        except AIError as e:
             raise _AiUnavailable(e.kind) from None
         if problem or not reply.found:
             return self._not_found(ctx, "ai")
@@ -861,6 +746,16 @@ class Chat:
             "conflicts": self._conflicts(cited, ctx["by_pdf"], ctx["status"]),
             "notes": ctx["notes"],
         }
+
+    def _with_page_context(self, hits: list[Passage]) -> list[Passage]:
+        """The best passages, then the rest of their pages while there is room,
+        so a list that runs past a passage break reaches the AI whole."""
+        out = hits[:TOP_PASSAGES]
+        for p in hits[:TOP_PASSAGES]:
+            for q in self.index.page_passages(p.pdf_file, p.page):
+                if len(out) < TOP_PASSAGES and q not in out:
+                    out.append(q)
+        return out
 
     @staticmethod
     def _conflicts(cited: list[Passage], by_pdf: dict[str, list[Scheme]], status: dict) -> list[dict]:
